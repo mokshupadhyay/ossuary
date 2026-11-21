@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RefundCapExceededError } from '../../src/errors/index.js';
@@ -20,7 +21,8 @@ import {
   type PropertyDb,
 } from '../helpers/arbitraries.js';
 
-// Normal-balance rules stay on: the refund must reverse within what each account still holds.
+// Normal-balance rules stay on by default: the refund must reverse within what each account still
+// holds. Property 4 also turns overdraft on per account, so the refund cap is the only guard left.
 const DEBIT_SIDE: readonly AccountSpec[] = [
   { type: 'asset', allowOverdraft: false },
   { type: 'asset', allowOverdraft: false },
@@ -40,8 +42,21 @@ afterAll(async () => {
 
 /** Seeds fresh accounts and posts the captures under one new payment id. */
 async function setupPayment(captures: readonly CaptureShape[]): Promise<string> {
-  const debitIds = await seedAccounts(pdb.db, DEBIT_SIDE);
-  const creditIds = await seedAccounts(pdb.db, CREDIT_SIDE);
+  return (await setupPaymentWith(captures, DEBIT_SIDE, CREDIT_SIDE)).paymentId;
+}
+
+/** As setupPayment, with the account specs given; also returns the accounts. */
+async function setupPaymentWith(
+  captures: readonly CaptureShape[],
+  debitSide: readonly AccountSpec[],
+  creditSide: readonly AccountSpec[],
+): Promise<{ paymentId: string; accounts: { id: string; spec: AccountSpec }[] }> {
+  const debitIds = await seedAccounts(pdb.db, debitSide);
+  const creditIds = await seedAccounts(pdb.db, creditSide);
+  const accounts = [
+    ...debitIds.map((id, i) => ({ id, spec: debitSide[i]! })),
+    ...creditIds.map((id, i) => ({ id, spec: creditSide[i]! })),
+  ];
   const paymentId = randomUUID();
   for (const c of captures) {
     await postTransaction(pdb.db, {
@@ -51,7 +66,7 @@ async function setupPayment(captures: readonly CaptureShape[]): Promise<string> 
       entries: captureEntries(c, debitIds, creditIds),
     });
   }
-  return paymentId;
+  return { paymentId, accounts };
 }
 
 const settle = <T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> =>
@@ -77,6 +92,44 @@ async function expectCapRejection(
   expect(await tableCounts(pdb.db)).toEqual(before);
 }
 
+/** allowOverdraft flag that shrinks toward `true`. */
+const overdraftArb = fc.boolean().map((b) => !b);
+
+/** Current balance of one account: the sum of its entries. */
+async function accountBalance(accountId: string): Promise<bigint> {
+  const r = await pdb.db.execute(
+    sql`select coalesce(sum(amount), 0)::text as v from entries where account_id = ${accountId}`,
+  );
+  return BigInt(String(r.rows[0]!['v']));
+}
+
+/**
+ * The money invariant, read only from the ledger (never from refund's return value
+ * or error): refunded <= captured for the payment, and every account that forbids
+ * overdraft is still on its normal side (asset >= 0, revenue <= 0).
+ */
+async function expectLedgerInvariant(
+  paymentId: string,
+  accounts: readonly { id: string; spec: AccountSpec }[],
+  context: string,
+): Promise<{ dbCaptured: bigint; dbRefunded: bigint }> {
+  const dbCaptured = await positiveSumForPayment(pdb.db, paymentId, 'capture');
+  const dbRefunded = await positiveSumForPayment(pdb.db, paymentId, 'refund');
+  expect(
+    dbRefunded <= dbCaptured,
+    `${context}: ledger shows refunded ${dbRefunded} > captured ${dbCaptured} for payment ${paymentId}`,
+  ).toBe(true);
+  for (const { id, spec } of accounts) {
+    if (spec.allowOverdraft) continue;
+    const balance = await accountBalance(id);
+    const ok = spec.type === 'asset' ? balance >= 0n : balance <= 0n;
+    expect(ok, `${context}: ${spec.type} account ${id} (no overdraft) has balance ${balance}`).toBe(
+      true,
+    );
+  }
+  return { dbCaptured, dbRefunded };
+}
+
 // Feature: ledger-core, Property 4: Total refunded per payment never exceeds total captured
 // Validates: Requirements 5.7, 9.3d
 describe('Property 4: total refunded per payment never exceeds total captured', () => {
@@ -85,25 +138,46 @@ describe('Property 4: total refunded per payment never exceeds total captured', 
       fc.asyncProperty(
         fc.array(captureTransactionArb(5000n), { minLength: 1, maxLength: 2 }),
         fc.array(refundArb(3000n), { maxLength: 20, size: 'max' }),
-        async (captures, attempts) => {
-          const paymentId = await setupPayment(captures);
+        // Per-account overdraft flags. With overdraft allowed, the normal-balance check in
+        // postTransaction cannot stop an over-refund, so only the refund cap protects the payment.
+        // Flags shrink toward `true`, so a counterexample is reported in that weakest setting.
+        fc.tuple(overdraftArb, overdraftArb, overdraftArb, overdraftArb),
+        async (captures, attempts, overdraft) => {
+          const debitSide = DEBIT_SIDE.map((s, i) => ({ ...s, allowOverdraft: overdraft[i]! }));
+          const creditSide = CREDIT_SIDE.map((s, i) => ({ ...s, allowOverdraft: overdraft[i + 2]! }));
+          const { paymentId, accounts } = await setupPaymentWith(captures, debitSide, creditSide);
           const captured = captures.reduce((s, c) => s + capturedTotal(c), 0n);
           let refunded = 0n; // reference model
 
-          for (const amount of attempts) {
+          for (const [i, amount] of attempts.entries()) {
             const remaining = captured - refunded;
+            const before = await tableCounts(pdb.db);
+            const result = await settle(
+              refund(pdb.db, { idempotencyKey: randomUUID(), paymentId, amount }),
+            );
+
+            // 1. The money invariant from ledger entries, before looking at the outcome.
+            const { dbCaptured, dbRefunded } = await expectLedgerInvariant(
+              paymentId,
+              accounts,
+              `attempt ${i} (refund ${amount}, remaining ${remaining}, ${result.ok ? 'accepted' : 'rejected'})`,
+            );
+
+            // 2. The outcome: accepted within the cap, otherwise a cap rejection that wrote nothing.
             if (amount <= remaining) {
-              await refund(pdb.db, { idempotencyKey: randomUUID(), paymentId, amount });
+              if (!result.ok) throw result.error;
               refunded += amount;
             } else {
-              await expectCapRejection(paymentId, amount, remaining);
+              expect(result.ok).toBe(false);
+              const error = (result as { error: unknown }).error;
+              expect(error).toBeInstanceOf(RefundCapExceededError);
+              expect((error as RefundCapExceededError).requested).toBe(amount);
+              expect((error as RefundCapExceededError).remaining).toBe(remaining);
+              // No transaction, no entries, and no idempotency record (the key stays unclaimed).
+              expect(await tableCounts(pdb.db)).toEqual(before);
             }
 
-            // The invariant, read from the ledger itself.
-            const dbCaptured = await positiveSumForPayment(pdb.db, paymentId, 'capture');
-            const dbRefunded = await positiveSumForPayment(pdb.db, paymentId, 'refund');
-            expect(dbRefunded <= dbCaptured).toBe(true);
-            // And the ledger agrees with the model, so acceptance is neither too strict nor too loose.
+            // 3. The ledger agrees with the model, so acceptance is neither too strict nor too loose.
             expect(dbCaptured).toBe(captured);
             expect(dbRefunded).toBe(refunded);
           }

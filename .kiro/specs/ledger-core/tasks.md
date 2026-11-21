@@ -159,6 +159,7 @@ Conventions for every task:
   - [x] 12.5 Write property test for Property 4 in `tests/property/refundCap.property.ts`
     - **Property 4: Total refunded per payment never exceeds total captured**
     - Generate a capture and 0-20 refund attempts of arbitrary positive `bigint` amounts with distinct keys; catch `RefundCapExceededError`; after every call assert that the sum of positive entry amounts on `refund` transactions is at most the sum on `capture` transactions
+    - Strengthened 2026-11-22: each account's `allowOverdraft` is generated, so in some runs only the cap guards the payment. After every attempt, accepted or rejected, the ledger invariant is checked first from entries only (refunded ≤ captured, and every no-overdraft account still on its normal side). The `RefundCapExceededError` and no-write checks run after it. See the mutation log below
     - Tag: `// Feature: ledger-core, Property 4`
     - **Validates: Requirements 5.7, 9.3d**
 
@@ -185,6 +186,15 @@ Conventions for every task:
 - Design deviations to be aware of: the hash serializer (task 3.1) fixes a bug in the design's snippet, and `KeyInFlightError` (task 2.1) names the in-flight conflict that the design describes but does not name.
 - `refund` marks the idempotency record `completed` itself because `postTransaction` skips that step when given a `tx` (tasks 7.4 and 10.1).
 - This workflow only produces planning artifacts. Begin implementation by opening this file and clicking "Start task" on a task.
+
+## Mutation log
+
+Every break was made in `src/ledger/refund.ts`, run against Property 4 only, and reverted (`cmp -s` against the backup and `git diff --quiet -- packages/core/src` both clean). Full table for all properties: `docs/MUTATION_EVIDENCE.md`.
+
+| Id | Break | Property | Result (2026-11-22) |
+|---|---|---|---|
+| P4a | Cap check ignores earlier refunds (`const remaining = captured;`) | 4 | **Failed** on the error check: `expected Error: Cannot allocate refund of 1: 1 not… to be an instance of RefundCapExceededError`. No money leaked: `allocateRefund` still threw |
+| P4b | P4a plus the allocation guard reads outstanding from captures only (`if (r.kind === 'capture') outstanding.set(…)`), so the over-refund posts | 4 | **Failed** on the ledger check: `attempt 1 (refund 1, remaining 0, accepted): ledger shows refunded 2 > captured 1`, all accounts with overdraft allowed |
 
 ## Task Dependency Graph
 
