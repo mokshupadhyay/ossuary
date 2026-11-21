@@ -4,6 +4,48 @@
 
 **Hackathon:** Kiroween 2026 · **Category:** Skeleton Crew · **Demo video:** _todo_ · **Live apps:** [The Tontine](https://ossuary-the-tontine.vercel.app) · [Haunted Tip Jar](https://ossuary-haunted-tip-jar.vercel.app)
 
+![The Tontine: Summon the Poltergeist with seed 7 and 200 events. Ghosts cross two lanes; Ossuary buries all 73, Vibe Pay lets 50 through and its drift gauge climbs to 5,871.276351 USDC while Ossuary's stays at 0.00 USDC.](docs/img/storm-tontine.gif)
+
+| The Tontine | Haunted Tip Jar |
+|---|---|
+| ![The Tontine's seeded circle, The Midnight Circle: five candles around a coffin holding a 150.00 USDC pot, round 2 of 5, with Mateo late and Nkechi still owing.](docs/img/tontine-circle-desktop.png) | ![Haunted Tip Jar for Spooky Streams: a stream goal at 31.25 of 100 USDC, the Send a tip form, and recent tips with Refund and Chargeback buttons.](docs/img/tipjar-jar-desktop.png) |
+| ![The Tontine after the storm, seed 7, 200 events: Ossuary drift 0.00 USDC with no money conjured or lost; Vibe Pay drift 5,871.276351 USDC, lost 8,652.746803, conjured 2,781.470452, 4 members paid twice.](docs/img/tontine-storm-desktop.png) | ![Haunted Tip Jar after the storm, seed 7, 200 events: Ossuary drift 0.000000 USDC with 73 ghosts blocked; Vibe Pay drift 5871.276351 USDC with 50 ghosts drifted, and a table of ghosts by fault.](docs/img/tipjar-storm-desktop.png) |
+
+At 390 px wide: [Tontine circle](docs/img/tontine-circle-mobile.png) · [Tontine storm](docs/img/tontine-storm-mobile.png) · [Tip Jar](docs/img/tipjar-jar-mobile.png) · [Tip Jar storm](docs/img/tipjar-storm-mobile.png). The images were taken from the local production builds with Playwright ([`docs/img/capture.mjs`](docs/img/capture.mjs)).
+
+## Try it in 60 seconds
+Nothing to install. Both apps run Postgres inside the browser tab.
+
+1. Open **[The Tontine](https://ossuary-the-tontine.vercel.app)**. Scroll to **Summon the Poltergeist**, leave Seed at `7` and Events at `200`, and click **Summon the Poltergeist**.
+2. Watch the ghosts cross both lanes (about 12 seconds). You should see **Ossuary drift 0.00 USDC** and **Vibe Pay drift 5,871.276351 USDC**, and a line saying the circle's books are untouched.
+3. Open **[Haunted Tip Jar](https://ossuary-haunted-tip-jar.vercel.app)**, click **Summon the Poltergeist** in the top bar, then the button. The same storm gives the same two numbers: `drift 0.000000 USDC on Ossuary, 5871.276351 USDC on Vibe Pay (seed 7, 200 events)`.
+
+From a clone (`pnpm install`), the same engine runs from the command line:
+
+```
+pnpm poltergeist --seed 7 --events 2000 --target twin
+```
+
+That prints `Drift: 55504.318662 USDC` for the twin; `--target ossuary` prints `Drift: 0.000000 USDC`. The CLI numbers differ from the browser's at 200 events because the apps ask the generator to include every fault type at least once (`ensureEveryFault: true`) and the CLI does not.
+
+## How lean is the skeleton
+Measured on 2026-11-22 from the repository root. Lines are physical lines from `wc -l`, so they include comments and blank lines.
+
+| What | Measured | Command |
+|---|---|---|
+| Core skeleton (`packages/core/src`, `.ts`, without `poltergeist/`): ledger, idempotency, webhooks, outbox, schema | 1,820 lines in 27 files (1,642 non-blank) | `find packages/core/src -name '*.ts' -not -path '*/poltergeist/*' \| xargs cat \| wc -l` |
+| Core SQL migrations (generated `meta/*.json` not counted) | 94 lines | `find packages/core/src/migrations -name '*.sql' \| xargs cat \| wc -l` |
+| Poltergeist engine and drift meter (`packages/core/src/poltergeist`) | 2,127 lines in 17 files | `find packages/core/src/poltergeist -name '*.ts' \| xargs cat \| wc -l` |
+| The Tontine `src` (`.ts`, `.tsx`) | 2,756 lines, plus 1,237 lines of CSS | `find apps/the-tontine/src -name '*.ts' -o -name '*.tsx' \| xargs cat \| wc -l` (CSS: `-name '*.css'`) |
+| Haunted Tip Jar `src` (`.ts`, `.tsx`) | 2,668 lines, plus 227 lines of CSS | `find apps/haunted-tip-jar/src -name '*.ts' -o -name '*.tsx' \| xargs cat \| wc -l` (CSS: `-name '*.css'`) |
+| Vibe Pay twin, for comparison | 185 lines | `wc -l < packages/twin/src/index.ts` |
+| Tests: core | 348 in 52 files | `pnpm --filter core test` |
+| Tests: The Tontine | 99 in 18 files, plus 4 Playwright tests run at 2 widths | `pnpm --filter the-tontine test`; `grep -c '^test(' apps/the-tontine/e2e/*.ts` |
+| Tests: Haunted Tip Jar | 79 in 17 files, plus 3 Playwright tests | `pnpm --filter haunted-tip-jar test`; `grep -c '^test(' apps/haunted-tip-jar/e2e/*.ts` |
+| Tests: the power's MCP server | 227 in 11 files | `pnpm --dir power/mcp test` |
+
+Neither app reaches into core's internals: every import is `@ossuary/core` or `@ossuary/core/poltergeist` (`grep -rhoE "from '@ossuary/core[^']*'" apps/*/src \| sort \| uniq -c`).
+
 ## The problem
 AI writes payment code that works in the demo and loses money in production. A webhook arrives twice and a user is paid twice. A double-tap charges twice. A crash mid-transfer leaves money nowhere.
 
