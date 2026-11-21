@@ -16,20 +16,20 @@ AI writes payment code that works in the demo and loses money in production. A w
 | `apps/haunted-tip-jar` | Streamer tips, built through the power |
 
 ## How Kiro was used
-Full write-up, with the commands behind every number: [`docs/KIRO_USAGE.md`](docs/KIRO_USAGE.md).
+Full write-up, with the commands behind every number: [`docs/KIRO_USAGE.md`](docs/KIRO_USAGE.md). Mutation runs for every core property: [`docs/MUTATION_EVIDENCE.md`](docs/MUTATION_EVIDENCE.md).
 
 - **IDE, then the CLI headless.** The first spec, [`ledger-core`](.kiro/specs/ledger-core), was generated, revised and run in the Kiro IDE: 44 task executions are recorded in its `tasks.meta.json`. The later sessions ran `kiro-cli chat --no-interactive`, one instruction file each, under `docs/session-*.md`: the power, both apps and the polish passes. The Vibe Pay twin also came from one headless CLI run. Kiro Web and Crew were not used.
 - **Specs.** Six specs in [`.kiro/specs`](.kiro/specs), with 66 requirements and 181 tasks, all ticked. The vibe-coded comparison is the twin: 185 lines from a one-paragraph prompt. With seed 7 and 2,000 events, Ossuary blocks all 728 ghosts with 0 drift. The twin lets 526 through and drifts 55,504.318662 USDC.
 - **Steering.** Six files in [`.kiro/steering`](.kiro/steering): four always included, two by file match.
 - **Hooks.** Four IDE hooks in [`.kiro/hooks`](.kiro/hooks): a money guard on save, a test run after each task, a webhook-handler check, and a "Summon the poltergeist" button.
-- **Custom agent.** [`money-auditor`](.kiro/agents/money-auditor.json) is a read-only reviewer that ends with `VERDICT: PASS` or `FAIL`. The PR workflow `money-audit.yml` runs it, but that workflow has never run.
+- **Custom agent.** [`money-auditor`](.kiro/agents/money-auditor.json) is a read-only reviewer that ends with `VERDICT: PASS` or `FAIL`. The PR workflow `money-audit.yml` runs it, but that workflow has never run, because no pull request has been opened.
 - **MCP and the power.** [`power/`](power) bundles the steering, 3 skills and an MCP server with 3 tools: `ossuary_check_money_code`, `ossuary_run_poltergeist` and `ossuary_explain_rule`. It has 227 tests.
-- **Property-based testing.** 22 fast-check property files across core, the apps and the power. Each one is listed in the write-up with the mutations it was checked against, including where no mutation was recorded.
+- **Property-based testing.** 22 fast-check property files across core, the apps and the power. Each one is listed in the write-up with the mutations it was checked against. All 13 core properties were re-run against one break each on 2026-11-22, and all failed ([`docs/MUTATION_EVIDENCE.md`](docs/MUTATION_EVIDENCE.md)).
 
-Known limits: CI has not run on GitHub; the IDE "install power from folder" route is unconfirmed; the twin is less naive than expected ([`packages/twin/PRODUCED.md`](packages/twin/PRODUCED.md)); and PGlite logs one harmless `ErrnoError` in the browser.
+Known limits: CI has passed on GitHub once, and no run includes the latest local changes; the "install power from folder" route is unconfirmed, because Kiro CLI 3.3.0 has no `powers validate` (manual steps in [`power/README.md`](power/README.md)); the twin is less naive than expected ([`packages/twin/PRODUCED.md`](packages/twin/PRODUCED.md)); and PGlite logs one harmless `ErrnoError` in the browser.
 
 ## Correctness properties
-Every property is a fast-check test on an in-process Postgres (pglite). Each one was shown to **fail** against a deliberate break before it was accepted (mutation-checked).
+Every property is a fast-check test on an in-process Postgres (pglite). Each one was shown to **fail** against a deliberate break (mutation-checked). The break, command and failing assertion for each are in [`docs/MUTATION_EVIDENCE.md`](docs/MUTATION_EVIDENCE.md).
 | Property | Test |
 |---|---|
 | Ledger always sums to zero | `packages/core/tests/property/entrySum.property.ts` |
@@ -42,10 +42,10 @@ Every property is a fast-check test on an in-process Postgres (pglite). Each one
 | The Vibe Pay twin visibly drifts, and the report names the fault | `packages/core/tests/property/twinDrifts.property.ts` |
 | Every blocked ghost maps to a fault in the catalog | `packages/core/tests/property/blockedGhosts.property.ts` |
 
-Run them: `pnpm --filter core test` (348 tests, about 45–75 seconds).
+Run them: `pnpm --filter core test` (52 files, 348 tests, about 45–75 seconds). The apps: `pnpm --filter the-tontine test` (99 tests) and `pnpm --filter haunted-tip-jar test` (79). The power: `pnpm --dir power/mcp test` (227).
 
 ## CI
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It installs with `pnpm install --frozen-lockfile` (and the same for `power/mcp`, which has its own lockfile), then runs core's tests and type check, each app's tests, type check and build, and the power's tests, type check and build. Playwright e2e runs in a separate job that installs Chromium. **This workflow has not yet run on GitHub.** It has only been checked locally: the YAML parses, its structure is valid, every command it calls exists, and both frozen installs succeed.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It installs with `pnpm install --frozen-lockfile` (and the same for `power/mcp`, which has its own lockfile), then runs core's tests and type check, each app's tests, type check and build, and the power's tests, type check and build. Playwright e2e runs in a separate job that installs Chromium. It has run on GitHub twice (`gh run list --repo mokshupadhyay/ossuary --limit 5`, checked 2026-11-22). Run 44946471183 on commit `6b39848` passed in 6m31s, with both jobs green: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". The run before it, on `1eec84c`, was cancelled after 32 s when the next push replaced it. Changes made after `6b39848` have not been through CI yet.
 
 Summon the poltergeist: `pnpm poltergeist --seed 7 --events 2000 --target ossuary|twin [--json]`. The twin in `packages/twin` was generated by a coding agent from a one-paragraph prompt and is never edited; `packages/twin/PRODUCED.md` says how, and what it does differently from what we expected.
 

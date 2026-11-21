@@ -56,7 +56,7 @@ The twin is **less naive than the spec expected**. It stores amounts as Postgres
 
 ## Steering
 
-`.kiro/steering` has 6 files, 91 lines in total (`wc -l .kiro/steering/*.md`):
+`.kiro/steering` has 6 files, 97 lines in total (`wc -l .kiro/steering/*.md`):
 
 | File | Inclusion |
 |---|---|
@@ -66,9 +66,7 @@ The twin is **less naive than the spec expected**. It stores amounts as Postgres
 
 The rules are also used outside the chat. The power's rule catalog (`power/mcp/src/rules.ts`) quotes each steering bullet word for word, with its file. The `money-auditor` agent loads `.kiro/steering/**/*.md` as resources.
 
-The steering is out of date in two places, and this session did not change it:
-- `tech.md` says Next.js, Neon and Vercel. Both apps are static Vite + React sites running Postgres in the browser (PGlite). Core has a Neon client (`packages/core/src/db/client.ts`), but no app uses it.
-- `product.md` names MCP tools `summon_poltergeist` and `query_ledger`. The server exposes `ossuary_check_money_code`, `ossuary_run_poltergeist` and `ossuary_explain_rule` (`power/mcp/src/server.ts`, lines 37, 49 and 62).
+`tech.md` and `product.md` were corrected on 2026-11-22 (`docs/session-gaps.md`, item 1). They had said Next.js, Neon and viem, and named MCP tools that do not exist. They now describe the Vite + React apps with PGlite in the browser, Drizzle with Neon or PGlite injected into core, the poltergeist engine and the twin, and the server's three real tools (`power/mcp/src/server.ts`, lines 37, 49 and 62). The money, ledger, idempotency and webhook files were not changed.
 
 ## Agent hooks
 
@@ -88,7 +86,7 @@ The repository holds no record of how often these hooks fired, so this write-up 
 `.kiro/agents/money-auditor.json` is a read-only reviewer. Its tools are `read`, `grep`, `glob`, `ossuary_check_money_code` and `ossuary_explain_rule`. It ends every report with `VERDICT: PASS` or `VERDICT: FAIL`.
 
 - The power session ran `kiro-cli agent validate` on it and it passed. Run headless with `--no-interactive`, it started the MCP server, called `ossuary_check_money_code`, and returned `float-money, line 1` and `VERDICT: FAIL` on a planted violation **(local log)**.
-- `.github/workflows/money-audit.yml` runs this agent on pull requests. It has **never run**: `gh run list` returns `[]` for the repository.
+- `.github/workflows/money-audit.yml` runs this agent on pull requests. It has **never run**: `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` returns `[]`, because no pull request has been opened.
 - A non-interactive session cannot approve the agent's tools when it is used as a subagent, so the tip-jar session ran the same review through the skill and the MCP tool directly (`.kiro/specs/haunted-tip-jar/tasks.md`, task 8).
 
 ## MCP
@@ -107,7 +105,7 @@ The repository holds no record of how often these hooks fired, so this write-up 
 - 3 skills: `add-a-money-flow`, `money-code-review` and `poltergeist-test`, 150 lines in total (`wc -l power/skills/*/SKILL.md`);
 - the MCP server above.
 
-`power/README.md` documents two install routes, both through `.kiro/settings/mcp.json`. For the CLI: `kiro-cli mcp add --name ossuary --scope workspace …`. For the IDE: the same JSON file. The IDE's **"install power from a local folder" route is unconfirmed**. The README says so, and no test covers it.
+`power/README.md` documents two install routes, both through `.kiro/settings/mcp.json`. For the CLI: `kiro-cli mcp add --name ossuary --scope workspace …`. For the IDE: the same JSON file. The **"install power from a local folder" route is unconfirmed**. Kiro CLI 3.3.0 cannot check a power without installing it: `kiro-cli powers --help` lists only `install` and `uninstall`, and `kiro-cli powers validate` answers `unrecognized subcommand`. `powers install` was not run, because it changes the user's Kiro setup. Two checks ran without installing anything. Every path in `plugin.json` exists. The manifest's command, run from `power/`, answers an MCP `initialize` as `ossuary` 0.1.0 and lists the three tools. The README gives the manual steps to try the install, with what you should see.
 
 ## Property-based testing
 
@@ -115,22 +113,24 @@ Every property is a fast-check test. Core's run on PGlite, in-process Postgres.
 
 A **mutation** is a deliberate break in the code, run against the property, then reverted. "Failed" means the property caught the break.
 
+**[`docs/MUTATION_EVIDENCE.md`](MUTATION_EVIDENCE.md)** records a fresh run for all 13 core properties on 2026-11-22. Each row has one break, the changed line, the command, the failing assertion and the date. All 13 failed, and the source was byte-identical afterwards (`cmp` and `git diff --quiet -- packages/core/src`). The tables below also list the earlier breaks named in the file headers.
+
 ### Core: `ledger-core`
 
-The commit that added these properties (`3bb481b`, "six property tests…, each mutation-checked") **does not record which mutations were used**. Only one is named anywhere in the repository: "swallowed entries insert", which `atomicity.property.ts` catches (`.kiro/specs/webhooks-outbox/tasks.md` and `.kiro/specs/poltergeist-engine/tasks.md` both re-run it).
+The commit that added these properties (`3bb481b`, "six property tests…, each mutation-checked") did not record which mutations were used. The breaks below are from the 2026-11-22 run in `docs/MUTATION_EVIDENCE.md`.
 
-| Property | File | Mutations on record |
+| Property | File | Mutation, failed |
 |---|---|---|
-| Every transaction's entries sum to zero, including rejected calls | `packages/core/tests/property/entrySum.property.ts` | Not recorded |
-| A replayed idempotency key leaves the ledger unchanged | `packages/core/tests/property/idempotency.property.ts` | Not recorded |
-| Replay in any order with duplicates gives the same balances | `packages/core/tests/property/idempotency.property.ts` | Not recorded |
-| Total refunded never exceeds total captured | `packages/core/tests/property/refundCap.property.ts` | Not recorded |
-| Exactly the remaining amount is accepted; one unit over is rejected | `packages/core/tests/property/refundCap.property.ts` | Not recorded |
-| A crash at any step is all-or-nothing | `packages/core/tests/property/atomicity.property.ts` | Swallowed entries insert: failed |
+| Every transaction's entries sum to zero, including rejected calls | `packages/core/tests/property/entrySum.property.ts` | First entry dropped from the insert. |
+| A replayed idempotency key leaves the ledger unchanged | `packages/core/tests/property/idempotency.property.ts` | Request hash taken over the raw entries instead of the lowercase-normalised ones. |
+| Replay in any order with duplicates gives the same balances | `packages/core/tests/property/idempotency.property.ts` | Every key treated as newly claimed. |
+| Total refunded never exceeds total captured | `packages/core/tests/property/refundCap.property.ts` | Earlier refunds ignored in the cap. The over-refund was still blocked, by `allocateRefund`'s guard. The property failed because the error was not `RefundCapExceededError`. |
+| Exactly the remaining amount is accepted; one unit over is rejected | `packages/core/tests/property/refundCap.property.ts` | Cap check off by one (`>=` for `>`). |
+| A crash at any step is all-or-nothing | `packages/core/tests/property/atomicity.property.ts` | Swallowed entries insert. |
 
 ### Core: `webhooks-outbox`
 
-The mutations are listed in each file's header.
+The mutations are listed in each file's header. One per property was re-run on 2026-11-22 (`docs/MUTATION_EVIDENCE.md`): timestamp check skipped, `pending` allowed to overwrite `captured`, lease check skipped.
 
 | Property | File | Mutations, each failed |
 |---|---|---|
@@ -140,7 +140,7 @@ The mutations are listed in each file's header.
 
 ### Core: `poltergeist-engine`
 
-The mutations are listed in each file's header.
+The mutations are listed in each file's header. One per property was re-run on 2026-11-22 (`docs/MUTATION_EVIDENCE.md`): replay age from `Math.random`, a fresh payout key per request, drift measured against the snapshot, every ghost put in `blocked`.
 
 | Property | File | Mutations, each failed |
 |---|---|---|
@@ -161,17 +161,19 @@ The mutations are listed in each file's header.
 
 | Claim | File | Command to reproduce |
 |---|---|---|
-| Core: 348 tests pass | `packages/core/tests` | `pnpm --filter core test` (52 files, 348 tests, 44.7 s on this machine) |
-| The Tontine: 99 tests and 8 e2e pass (1280 px and 390 px) | `apps/the-tontine` | `pnpm --filter the-tontine test`, then `pnpm --filter the-tontine build && pnpm --filter the-tontine e2e` |
-| Haunted Tip Jar: 79 tests and 3 e2e pass | `apps/haunted-tip-jar` | `pnpm --filter haunted-tip-jar test`, then `pnpm --filter haunted-tip-jar e2e` |
-| Power: 227 tests pass | `power/mcp/tests` | `pnpm --dir power/mcp install --frozen-lockfile && pnpm --dir power/mcp test` |
+| Core: 348 tests pass | `packages/core/tests` | `pnpm --filter core test` (52 files, 348 tests, 74.2 s on this machine on 2026-11-22; 44.7 s in an earlier run) |
+| The Tontine: 99 tests and 8 e2e pass (1280 px and 390 px) | `apps/the-tontine` | `pnpm --filter the-tontine test` (18 files, 99 tests), then `pnpm --filter the-tontine build && pnpm --filter the-tontine e2e` |
+| Haunted Tip Jar: 79 tests and 3 e2e pass | `apps/haunted-tip-jar` | `pnpm --filter haunted-tip-jar test` (17 files, 79 tests), then `pnpm --filter haunted-tip-jar e2e` |
+| Power: 227 tests pass | `power/mcp/tests` | `pnpm --dir power/mcp install --frozen-lockfile && pnpm --dir power/mcp test` (11 files, 227 tests) |
 | Ossuary does not drift; the twin does | `packages/core/src/poltergeist` | `pnpm --silent poltergeist --seed 7 --events 2000 --target ossuary --json` (and `--target twin`) |
 | The twin is unedited agent output | `packages/twin/PRODUCED.md` | `shasum -a 256 packages/twin/src/index.ts` → `92ed1251…8af0f`; `git log --oneline -- packages/twin/src/index.ts` → 1 commit |
 | The first spec was written and run in the IDE | `.kiro/specs/ledger-core/tasks.meta.json` | `git log --format=%s \| grep "in Kiro"` |
+| Every core property fails against a deliberate break | `docs/MUTATION_EVIDENCE.md` | The command in each row, with the break applied (procedure in the file) |
 | Mutation checks for the later properties | Each `*.property.ts` header | `grep -n -A6 "Mutation checks" packages/core/tests/property/*.ts power/mcp/tests/property/*.ts` |
 | The Tontine's mutation log | `.kiro/specs/the-tontine/tasks.md` | `awk '/^## Mutation log/,0' .kiro/specs/the-tontine/tasks.md` |
 | A drifted fault row never reads zero (Tontine) | `apps/the-tontine/tests/component/faultTable.test.tsx` | `pnpm --filter the-tontine exec vitest --run tests/component/faultTable.test.tsx` (it failed 3 of 3 before the fix) |
-| No GitHub Actions run yet | `.github/workflows/` | `gh run list` → `[]` |
+| CI passed on GitHub once, on `6b39848` | `.github/workflows/ci.yml` | `gh run list --repo mokshupadhyay/ossuary --limit 5` → run 44946471183, `success`, 6m31s; run 44946449820 on `1eec84c`, `cancelled` |
+| `money-audit.yml` has never run | `.github/workflows/money-audit.yml` | `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` → `[]` |
 | All code written in the hackathon period | git history | `git log --reverse --format=%ad --date=iso \| head -1` → 2026-11-16 19:58 +0530 |
 
 ## Repository map
@@ -193,16 +195,15 @@ apps/
   the-tontine/     savings circle, static Vite + React, PGlite in the browser
   haunted-tip-jar/ streamer tips, static Vite + React, PGlite in the browser
 .github/workflows/
-  ci.yml           tests, type checks, builds; e2e in a separate job (not yet run)
+  ci.yml           tests, type checks, builds; e2e in a separate job (passed once, on 6b39848)
   money-audit.yml  money-auditor on pull requests (never run)
-docs/              spec prompts, session instructions, polish follow-ups, this file
+docs/              spec prompts, session instructions, polish follow-ups, MUTATION_EVIDENCE.md, this file
 ```
 
 ## Known limits
 
-- **CI has not run on GitHub.** `.github/workflows/ci.yml` is new in this session and not committed. `money-audit.yml` is committed but has never been triggered (`gh run list` → `[]`). The CI file was checked locally only: the YAML parses, the structure is valid, every `pnpm --filter` target and script exists, and both `--frozen-lockfile` installs succeed.
-- **The IDE "install power from folder" route is unconfirmed.** Only the `.kiro/settings/mcp.json` route is tested.
+- **CI has passed on GitHub once.** `gh run list --repo mokshupadhyay/ossuary --limit 5` (2026-11-22) shows two runs of `ci`, both pushes to `main`. Run 44946471183 on `6b39848` completed with `success` in 6m31s. Both jobs passed: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". Run 44946449820 on `1eec84c` was `cancelled` after 32 s, because the next push replaced it (`concurrency: cancel-in-progress` in `ci.yml`). No run includes this session's uncommitted changes. `money-audit.yml` has never run, since no pull request has been opened.
+- **The "install power from folder" route is unconfirmed.** Only the `.kiro/settings/mcp.json` route is tested. Kiro CLI 3.3.0 has no `powers validate`, so this session could not check the folder without installing it. `power/README.md` lists the manual steps (see [The Kiro power](#the-kiro-power)).
 - **The twin is less naive than expected.** See `packages/twin/PRODUCED.md`. Its drift comes from missing signature checks and payout idempotency, and from its refund handling, not from float maths or torn transactions.
 - **PGlite logs one harmless `ErrnoError` in the browser.** The Tontine design records it on every open of the IndexedDB database (`.kiro/specs/the-tontine/design.md`, Facts and Q11), and both Tontine e2e specs ignore exactly that error. In this session's headless Chromium, it did not appear on a first load or after a reload, in either app.
-- **Some steering is out of date.** See [Steering](#steering).
 - **Hook activity is not measured.** See [Agent hooks](#agent-hooks).

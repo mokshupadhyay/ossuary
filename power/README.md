@@ -60,6 +60,24 @@ The IDE reads the same workspace file. Create `.kiro/settings/mcp.json` with:
 
 The server then shows up in the MCP panel with its three tools. If your Kiro version installs powers from a local folder, point it at `power/`; `plugin.json` declares the same server, the skills and the steering. This route depends on your Kiro version and is not covered by the tests here. The MCP config above is.
 
+### Installing from the folder (unconfirmed, try by hand)
+
+Nobody has confirmed this route. Kiro CLI 3.3.0 has no command that validates a power without installing it. `kiro-cli powers --help` lists only `install` and `uninstall`, and `kiro-cli powers validate` answers `unrecognized subcommand`. `kiro-cli powers install <NAME_OR_PATH>` accepts a local path, but it changes your Kiro setup, so it has not been run for this repository.
+
+These checks ran without installing anything (2026-11-22):
+- Every path in `plugin.json` exists: `../.kiro/steering`, `./skills` and `./mcp/dist/server.js`.
+- The manifest's own command, `node ./mcp/dist/server.js`, started from `power/`, answers an MCP `initialize` as `ossuary` 0.1.0. Its `tools/list` returns `ossuary_check_money_code`, `ossuary_run_poltergeist` and `ossuary_explain_rule`.
+
+To try the install yourself, from the repository root:
+
+1. `pnpm install` at the root, then `pnpm --dir power/mcp install --frozen-lockfile && pnpm --dir power/mcp build`.
+2. CLI: `kiro-cli powers install ./power`. If it works, the command exits without an error, and the power should be named `ossuary`, the `name` in `plugin.json`. (Nobody has seen this command's output for this folder.) Then run `kiro-cli chat` in this repository and check `/mcp`: the `ossuary` server should be initialized with 3 tools.
+3. IDE: if your version can install a power from a local folder, choose the `power/` folder. You should see a power named `ossuary` with the MCP server (3 tools), the 3 skills (`add-a-money-flow`, `money-code-review`, `poltergeist-test`) and the steering files from `.kiro/steering`.
+4. Ask the agent to run `ossuary_explain_rule` with `{ "rule": "float-money" }`. It should quote the float rule from `.kiro/steering/money.md`.
+5. To undo the CLI install: `kiro-cli powers uninstall ossuary`.
+
+If the install rejects the folder, record the exact message. One possible cause is that your Kiro version expects a different manifest than `plugin.json`.
+
 ### In another project
 
 Copy `power/` and `.kiro/steering/` into the project, or set `OSSUARY_WORKSPACE` to the project root. `ossuary_check_money_code` and `ossuary_explain_rule` work in any project; `ossuary_run_poltergeist` needs `packages/core` from this repository.
