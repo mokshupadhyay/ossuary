@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /*
@@ -9,8 +10,30 @@ import { defineConfig } from 'vitest/config';
  */
 const adapter = (file: string) => fileURLToPath(new URL(`./src/platform/${file}`, import.meta.url));
 
+/*
+ * PGlite only asks for its wasm and data files once its own code has been
+ * downloaded, parsed and started. Preloading them from index.html starts all
+ * three downloads together. `as="fetch"` with `crossorigin` matches PGlite's
+ * plain `fetch(url)`, so the browser reuses the preloaded response instead of
+ * fetching twice. The file names are the hashed ones from this build.
+ */
+function preloadDatabase(): Plugin {
+  return {
+    name: 'tontine:preload-database',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter((f) => /^assets\/(pglite|initdb)-[\w-]+\.(wasm|data)$/.test(f));
+        if (files.length !== 3) throw new Error(`expected PGlite's three files in the bundle, found: ${files.join(', ') || 'none'}`);
+        return files.sort().map((f) => ({ tag: 'link', attrs: { rel: 'preload', href: `./${f}`, as: 'fetch', crossorigin: 'anonymous' }, injectTo: 'head' as const }));
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preloadDatabase()],
   base: './',
   resolve: {
     alias: [

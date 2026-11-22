@@ -47,3 +47,27 @@ export function formatUsdc(amount: bigint, options: { sign?: boolean; code?: boo
   const code = options.code === false ? '' : ` ${ASSET}`;
   return `${sign}${group(whole.toString())}.${fraction}${code}`;
 }
+
+/** Every decimal, never trimmed: "5,871.276351 USDC". For the `title` of a headline amount. */
+export function formatUsdcExact(amount: bigint, options: { code?: boolean } = {}): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  const fraction = (abs % SCALE).toString().padStart(DECIMALS, '0');
+  return `${negative ? '−' : ''}${group((abs / SCALE).toString())}.${fraction}${options.code === false ? '' : ` ${ASSET}`}`;
+}
+
+/**
+ * A headline amount, to the cent: 5,871.276351 → "5,871.28 USDC" (half away
+ * from zero, in bigint). Display only: the ledger and every detail row keep
+ * the exact value. An amount that is not zero but would show as 0.00 is
+ * shown exactly instead, so real drift never reads as none.
+ */
+export function formatUsdcHeadline(amount: bigint, options: { code?: boolean } = {}): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  const cent = SCALE / 100n;
+  const cents = (abs + cent / 2n) / cent;
+  if (cents === 0n && abs !== 0n) return formatUsdcExact(amount, options);
+  const fraction = (cents % 100n).toString().padStart(2, '0');
+  return `${negative && cents > 0n ? '−' : ''}${group((cents / 100n).toString())}.${fraction}${options.code === false ? '' : ` ${ASSET}`}`;
+}

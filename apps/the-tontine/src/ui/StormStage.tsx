@@ -26,11 +26,49 @@ const ROWS = 4;
 type Side = 'ossuary' | 'twin';
 
 const rowOf = (ghostId: string) => (Number(ghostId.replace(/\D/g, '')) || 0) % ROWS;
+/** Most graves drawn in a lane at rest; the tally beside them has the real count. */
+const MAX_GRAVES = 5;
 
-function Lane({ side, ghosts, fate, brewing, reduced }: { side: Side; ghosts: readonly ReplayGhost[]; fate: (g: ReplayGhost) => 'buried' | 'escaped'; brewing: boolean; reduced: boolean }) {
+/**
+ * A lane after the storm: a faint row of graves (and of money that escaped)
+ * with the same counts the gauge below shows, so the result still reads at a
+ * glance. A still picture: it fades in, and not at all under reduced motion.
+ */
+function LaneRest({ buried, through }: { buried: number; through: number }) {
   return (
-    <div className={`lane lane--${side}${reduced ? ' lane--still' : ''}`} aria-hidden="true" data-testid={`lane-${side}`}>
-      {reduced ? (
+    <span className="lane__rest">
+      <span className="lane__graves">
+        {'🪦'.repeat(Math.min(buried, MAX_GRAVES))}
+        {'💸'.repeat(Math.min(through, MAX_GRAVES))}
+      </span>
+      <span className="lane__tally">
+        {buried} buried · {through} got through
+      </span>
+    </span>
+  );
+}
+
+function Lane({
+  side,
+  ghosts,
+  fate,
+  brewing,
+  reduced,
+  rest,
+}: {
+  side: Side;
+  ghosts: readonly ReplayGhost[];
+  fate: (g: ReplayGhost) => 'buried' | 'escaped';
+  brewing: boolean;
+  reduced: boolean;
+  /** Set once the storm has been replayed: the lane's end state. */
+  rest?: { buried: number; through: number };
+}) {
+  return (
+    <div className={`lane lane--${side}${rest ? ' lane--rest' : reduced ? ' lane--still' : ''}`} aria-hidden="true" data-testid={`lane-${side}`}>
+      {rest ? (
+        <LaneRest buried={rest.buried} through={rest.through} />
+      ) : reduced ? (
         <span className="lane__still">👻 → {side === 'ossuary' ? '🪦' : '💸'}</span>
       ) : brewing ? (
         [0, 1, 2, 3].map((i) => (
@@ -137,6 +175,7 @@ export function StormStage({ running, phase, result, reduced, onFinished }: Stor
   const t = sideStats(result?.twin, twinDrifted);
   const brewing = running || !result;
   const replaying = !brewing && step < STEPS;
+  const done = !brewing && !replaying;
 
   return (
     <div className="stage" aria-labelledby={`${id}-title`} role="group" data-testid="storm-stage" data-state={brewing ? 'storm' : replaying ? 'replay' : 'done'}>
@@ -157,16 +196,31 @@ export function StormStage({ running, phase, result, reduced, onFinished }: Stor
       <div className="stage__lanes">
         <div className="stage__side">
           <p className="stage__name">Ossuary</p>
-          <Lane side="ossuary" ghosts={crossing} fate={(g) => (ossuaryDrifted.has(g.ghostId) ? 'escaped' : 'buried')} brewing={brewing} reduced={reduced} />
+          <Lane
+            side="ossuary"
+            ghosts={crossing}
+            fate={(g) => (ossuaryDrifted.has(g.ghostId) ? 'escaped' : 'buried')}
+            brewing={brewing}
+            reduced={reduced}
+            rest={done ? { buried: o.buried, through: o.through } : undefined}
+          />
           <Gauge title="Ossuary" side="ossuary" percent={o.percent} through={o.through} buried={o.buried} label={o.through === 0 ? 'no drift' : `${o.through} ghosts got through`} />
         </div>
         <div className="stage__side">
           <p className="stage__name">Vibe Pay</p>
-          <Lane side="twin" ghosts={crossing} fate={(g) => (twinDrifted.has(g.ghostId) ? 'escaped' : 'buried')} brewing={brewing} reduced={reduced} />
+          <Lane
+            side="twin"
+            ghosts={crossing}
+            fate={(g) => (twinDrifted.has(g.ghostId) ? 'escaped' : 'buried')}
+            brewing={brewing}
+            reduced={reduced}
+            rest={done ? { buried: t.buried, through: t.through } : undefined}
+          />
           <Gauge title="Vibe Pay" side="twin" percent={t.percent} through={t.through} buried={t.buried} label={t.through === 0 ? 'no drift' : `${t.through} ghosts got through`} />
         </div>
       </div>
-      <p className="stage__status" role="status" aria-live="polite" data-testid="storm-status">
+      {/* The one announcement of the result. Visually hidden: the same facts are on screen in the result's headline. */}
+      <p className="stage__status sr-only" role="status" aria-live="polite" data-testid="storm-status">
         {announcement}
       </p>
     </div>

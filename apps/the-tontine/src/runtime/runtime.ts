@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { openLedger } from '../ledger/database';
 import { seedIfEmpty } from '../tontine/seed';
+import { forwardOnly, mark, whenDatabaseDownloaded, type StageListener } from './bootProgress';
 import { createTontineService, type ServiceOptions, type TontineService } from '../tontine/service';
 
 /*
@@ -15,9 +16,10 @@ export interface Session {
 }
 
 export interface Runtime {
-  open(): Promise<Session>;
+  /** `onStage` hears each start-up stage as it begins (see bootProgress.ts). */
+  open(onStage?: StageListener): Promise<Session>;
   /** Deletes everything and starts again with the demo circle. */
-  reset(current: Session | null): Promise<Session>;
+  reset(current: Session | null, onStage?: StageListener): Promise<Session>;
 }
 
 /** Another tab already has the database open. */
@@ -28,12 +30,21 @@ export class OtherTabError extends Error {
   }
 }
 
-async function start(client: PGlite, seed: boolean, options?: ServiceOptions): Promise<TontineService> {
+async function start(client: PGlite, seed: boolean, options?: ServiceOptions, onStage?: StageListener): Promise<TontineService> {
+  const stage = forwardOnly(onStage);
+  stage('download');
+  const stopWatching = whenDatabaseDownloaded(() => stage('postgres'));
   try {
+    await client.waitReady;
+    stopWatching();
+    stage('postgres');
+    stage('migrate');
     const service = await createTontineService(await openLedger(client), options);
-    if (seed) await seedIfEmpty(service);
+    if (seed) await seedIfEmpty(service, () => stage('seed'));
+    mark('ready');
     return service;
   } catch (e) {
+    stopWatching();
     await client.close().catch(() => undefined);
     throw e;
   }
@@ -41,16 +52,16 @@ async function start(client: PGlite, seed: boolean, options?: ServiceOptions): P
 
 export function memoryRuntime(options: { seed?: boolean; service?: ServiceOptions } = {}): Runtime {
   const seed = options.seed ?? true;
-  const open = async (): Promise<Session> => {
+  const open = async (onStage?: StageListener): Promise<Session> => {
     const client = new PGlite();
-    const service = await start(client, seed, options.service);
+    const service = await start(client, seed, options.service, onStage);
     return { service, close: () => client.close() };
   };
   return {
     open,
-    async reset(current) {
+    async reset(current, onStage) {
       await current?.close();
-      return open();
+      return open(onStage);
     },
   };
 }
@@ -96,9 +107,9 @@ export function browserRuntime(options: BrowserRuntimeOptions = {}): Runtime {
   const createClient = options.createClient ?? ((dataDir: string) => new PGlite(dataDir));
   let release: (() => void) | null = null;
 
-  const openClient = async (): Promise<Session> => {
+  const openClient = async (onStage?: StageListener): Promise<Session> => {
     const client = createClient(`idb://${name}`);
-    const service = await start(client, true);
+    const service = await start(client, true, undefined, onStage);
     return { service, close: () => client.close() };
   };
 
@@ -114,23 +125,23 @@ export function browserRuntime(options: BrowserRuntimeOptions = {}): Runtime {
   };
 
   return {
-    async open() {
+    async open(onStage) {
       await ensureLock();
       try {
-        return await openClient();
+        return await openClient(onStage);
       } catch (e) {
         releaseLock();
         throw e;
       }
     },
-    async reset(current) {
+    async reset(current, onStage) {
       // The lock is held across the reset, so no other tab can open the database half-way.
       await ensureLock();
       try {
         await current?.close();
         // PGlite stores idb://<name> in the IndexedDB database "/pglite/<name>" (checked in Chromium).
         await deleteDatabase(options.indexedDB ?? globalThis.indexedDB, `/pglite/${name}`);
-        return await openClient();
+        return await openClient(onStage);
       } catch (e) {
         releaseLock();
         throw e;

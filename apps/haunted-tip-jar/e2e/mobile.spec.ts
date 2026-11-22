@@ -35,7 +35,7 @@ test('390 px: no horizontal scroll, focus rings visible', async ({ page }) => {
   await page.getByRole('button', { name: /summon the poltergeist/i }).click();
   await expect(page.getByTestId('storm')).toBeVisible();
   expect(await overflow(page)).toBe(0);
-  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.000000', { timeout: 90_000 });
+  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.00', { timeout: 90_000 });
   expect(await overflow(page)).toBe(0);
 
   await page.goto('/#/overlay');
@@ -50,8 +50,11 @@ test('390 px with reduced motion: a still storm and no replay', async ({ page })
   await page.getByRole('button', { name: /summon the poltergeist/i }).click();
   await expect(page.getByTestId('sky-twin')).toHaveClass(/still/);
   await expect(page.getByTestId('sky-twin').locator('.sprite')).toHaveCount(0);
-  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.000000', { timeout: 90_000 });
+  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.00', { timeout: 90_000 });
   await expect(page.getByTestId('storm')).toHaveCount(0);
-  await expect(page.getByTestId('storm-status')).toHaveText(/^Storm finished: drift 0\.000000 USDC on Ossuary/);
+  await expect(page.getByTestId('storm-status')).toHaveText(/^Storm finished: drift 0\.00 USDC on Ossuary/);
+  // The end state is a still picture.
+  await expect(page.getByTestId('rest-twin')).toContainText('got through');
+  expect(await page.getByTestId('rest-twin').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
   expect(await overflow(page)).toBe(0);
 });

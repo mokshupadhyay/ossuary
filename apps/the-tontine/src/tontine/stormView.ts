@@ -1,5 +1,5 @@
 import type { DriftJson, PoltergeistReport } from '@ossuary/core/poltergeist';
-import { formatUsdc } from '../money';
+import { formatUsdc, formatUsdcHeadline } from '../money';
 
 /*
  * View helpers for the poltergeist report. Everything here is derived from
@@ -29,9 +29,13 @@ export function lostAndConjured(drift: DriftJson): LostAndConjured {
   return { lost, conjured };
 }
 
-/** "lost 1.00 USDC, conjured 1.00 USDC"; "no money moved" when both are zero. */
-export function describeDrift({ lost, conjured }: LostAndConjured): string {
-  const parts = [lost > 0n ? `lost ${formatUsdc(lost)}` : null, conjured > 0n ? `conjured ${formatUsdc(conjured)}` : null].filter((p) => p !== null);
+/**
+ * "lost 1.00 USDC, conjured 1.00 USDC"; "no money moved" when both are zero.
+ * Exact by default (detail rows); `headline` rounds to the cent for display.
+ */
+export function describeDrift({ lost, conjured }: LostAndConjured, options: { headline?: boolean } = {}): string {
+  const fmt = options.headline ? formatUsdcHeadline : formatUsdc;
+  const parts = [lost > 0n ? `lost ${fmt(lost)}` : null, conjured > 0n ? `conjured ${fmt(conjured)}` : null].filter((p) => p !== null);
   return parts.length === 0 ? 'no money moved' : parts.join(', ');
 }
 
@@ -54,12 +58,15 @@ export function percentOf(part: bigint, whole: bigint): number {
   return Number(p > 100n ? 100n : p);
 }
 
-/** The live-region sentence when a storm ends. */
+/**
+ * The one live-region sentence when a storm ends, with headline amounts (to
+ * the cent). The exact amounts are in the result's detail rows.
+ */
 export function finishedText(ossuary: PoltergeistReport, twin: PoltergeistReport): string {
   const side = (r: PoltergeistReport) => {
-    const total = formatUsdc(BigInt(r.drift.total));
+    const total = formatUsdcHeadline(BigInt(r.drift.total));
     const { lost, conjured } = lostAndConjured(r.drift);
-    return lost === 0n && conjured === 0n ? total : `${total} (${describeDrift({ lost, conjured })})`;
+    return lost === 0n && conjured === 0n ? total : `${total} (${describeDrift({ lost, conjured }, { headline: true })})`;
   };
   return `Storm finished: drift ${side(ossuary)} on Ossuary, ${side(twin)} on Vibe Pay.`;
 }

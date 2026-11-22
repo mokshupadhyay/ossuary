@@ -4,6 +4,8 @@ import { OtherTabError, type Runtime, type Session } from '../runtime/runtime';
 import { runSeance, type SeancePhase, type SeanceResult, type StormSize } from '../tontine/seance';
 import type { CreateCircleInput } from '../tontine/service';
 import { TontineError, type CircleSummary, type CircleView } from '../tontine/types';
+import type { BootStage } from '../runtime/bootProgress';
+import { BootProgress, BROWSER_REQUIREMENT } from './BootProgress';
 import { CircleTable, dueBusyKey, type Flight } from './CircleTable';
 import { CreateCircleForm } from './CreateCircleForm';
 import { Header } from './Header';
@@ -31,6 +33,7 @@ export function App({ runtime }: { runtime: Runtime }) {
   const sessionRef = useRef<Session | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [fatal, setFatal] = useState<Fatal | null>(null);
+  const [bootStage, setBootStage] = useState<BootStage | null>(null);
   const [circles, setCircles] = useState<CircleSummary[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<CircleView | null>(null);
@@ -67,7 +70,7 @@ export function App({ runtime }: { runtime: Runtime }) {
   useEffect(() => {
     // Open once, even when React runs effects twice in development.
     if (opening.current) return;
-    opening.current = runtime.open();
+    opening.current = runtime.open(setBootStage);
     opening.current.then(
       (s) => adopt(s),
       (e: unknown) =>
@@ -225,12 +228,15 @@ export function App({ runtime }: { runtime: Runtime }) {
         <main id="main" className="fatal">
           <h1>The Tontine</h1>
           <p>{fatal.message}</p>
+          {fatal.kind === 'error' && <p data-testid="browser-requirement">{BROWSER_REQUIREMENT}</p>}
           {fatal.kind === 'error' && (
             <button
               type="button"
               className="btn"
               onClick={() => {
-                runtime.reset(null).then(
+                setFatal(null);
+                setBootStage(null);
+                runtime.reset(null, setBootStage).then(
                   (s) => adopt(s),
                   (e: unknown) => setFatal({ kind: 'error', message: e instanceof Error ? e.message : String(e) }),
                 );
@@ -262,7 +268,7 @@ export function App({ runtime }: { runtime: Runtime }) {
       />
       <main id="main" tabIndex={-1}>
         {session === null ? (
-          <p className="loading">Lighting the candles… (starting Postgres in your browser)</p>
+          <BootProgress stage={bootStage} />
         ) : creating || view === null ? (
           <CreateCircleForm busy={busy.has('create')} onCreate={onCreate} onCancel={view ? () => setCreating(false) : undefined} />
         ) : (

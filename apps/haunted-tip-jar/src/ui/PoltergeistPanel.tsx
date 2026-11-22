@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PoltergeistReport } from '@ossuary/core/poltergeist';
-import { formatUsdc } from '../money';
+import { formatUsdc, formatUsdcHeadline } from '../money';
 import {
   checkSeed,
   checkSize,
@@ -39,8 +39,9 @@ const meterDigits = (r: PoltergeistReport) => {
 };
 const METER_MAX = 13;
 
+/** The one live-region sentence when a storm ends. Headline amounts (to the cent); the exact ones are in the meters' titles and rows. */
 export function finishedText(duel: Duel): string {
-  return `Storm finished: drift ${formatUsdc(BigInt(duel.ossuary.drift.total))} USDC on Ossuary, ${formatUsdc(BigInt(duel.twin.drift.total))} USDC on Vibe Pay (seed ${duel.seed}, ${duel.size} events).`;
+  return `Storm finished: drift ${formatUsdcHeadline(BigInt(duel.ossuary.drift.total))} USDC on Ossuary, ${formatUsdcHeadline(BigInt(duel.twin.drift.total))} USDC on Vibe Pay (seed ${duel.seed}, ${duel.size} events).`;
 }
 
 /** Follows `prefers-reduced-motion`, live. Without `matchMedia` (jsdom) it reports false. */
@@ -79,6 +80,29 @@ function Sky({ side, ghosts, brewing, reduced }: { side: Side; ghosts: readonly 
           👻
         </span>
       ))}
+      <span className="sky-end">{side === 'ossuary' ? '🪦' : '🕳️'}</span>
+    </div>
+  );
+}
+
+/** Most graves drawn in a lane at rest; the tally beside them has the real count. */
+const MAX_GRAVES = 5;
+
+/**
+ * The lane after the storm: a faint row of graves (and of money that escaped)
+ * with the counts the meter shows, so the result still reads at a glance.
+ * Decorative (aria-hidden) and still: it fades in, not at all with reduced motion.
+ */
+function RestingSky({ side, blocked, drifted }: { side: Side; blocked: number; drifted: number }) {
+  return (
+    <div className={`sky sky-${side} rest`} aria-hidden="true" data-testid={`rest-${side}`}>
+      <span className="rest-graves">
+        {'🪦'.repeat(Math.min(blocked, MAX_GRAVES))}
+        {'💸'.repeat(Math.min(drifted, MAX_GRAVES))}
+      </span>
+      <span className="rest-tally">
+        {blocked} buried · {drifted} got through
+      </span>
       <span className="sky-end">{side === 'ossuary' ? '🪦' : '🕳️'}</span>
     </div>
   );
@@ -139,9 +163,14 @@ export function DriftMeter({ title, report }: { title: string; report: Poltergei
   return (
     <section className={`card meter ${zero ? 'ok' : 'bad'}`} aria-labelledby={id} data-testid={`meter-${report.target}`}>
       <h2 id={id}>{title}</h2>
+      <RestingSky side={report.target === 'twin' ? 'twin' : 'ossuary'} blocked={blocked} drifted={drifted} />
       <p className="drift-value">
         <span aria-hidden="true">{zero ? '🪦✅ ' : '💸❌ '}</span>
-        Drift <strong data-testid={`drift-${report.target}`}>{formatUsdc(total)}</strong> USDC
+        Drift{' '}
+        <strong data-testid={`drift-${report.target}`} title={`Exactly ${formatUsdc(total)} USDC`}>
+          {formatUsdcHeadline(total)}
+        </strong>{' '}
+        USDC
       </p>
       <meter min={0} max={METER_MAX} low={1} high={6} optimum={0} value={meterDigits(report)} aria-label={`${title} drift size`} />
       <dl className="meter-stats">
@@ -329,7 +358,7 @@ export function PoltergeistPanel({
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy} aria-busy={busy}>
+        <button type="submit" className="summon-button" data-testid="summon-button" disabled={busy} aria-busy={busy}>
           {phase ? PHASE_TEXT[phase] : replaying ? REPLAY_TEXT : 'Summon the Poltergeist 👻'}
         </button>
         <p className="storm-status" role="status" aria-live="polite" data-testid="storm-status">

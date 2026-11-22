@@ -51,6 +51,8 @@ export interface OpenJarOptions {
   goal?: bigint;
   /** Where overlay alerts go. Without one, drainOutbox acknowledges messages without publishing. */
   bus?: Pick<OverlayBus, 'publish'>;
+  /** Called just before a new jar's demo tips are sent (start-up progress). */
+  onSeed?: () => void;
 }
 
 export const DEFAULT_CREATOR = 'Spooky Streams';
@@ -100,6 +102,7 @@ export async function createJar(db: Db, options: OpenJarOptions): Promise<TipJar
 
   const jar = await wrap(db, { id, jarAccountId, clearingAccountId, railSecret }, { creator, goal, asset: ASSET }, options);
   if (options.seed ?? true) {
+    options.onSeed?.();
     // The seed is never haunted, so the delivery log starts clean.
     const wasHaunted = jar.rail.haunted;
     jar.setHaunted(false);

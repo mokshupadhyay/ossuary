@@ -59,6 +59,17 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .note-rejected, .note-error { color: var(--bad); font-weight: 600; }
 .note-ok { color: var(--ok); }
 
+/* Start-up checklist: one line per real stage; only the reported stage is current. */
+.boot { max-width: 38rem; margin: 2rem auto; }
+.boot-steps { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+.boot-step { display: grid; grid-template-columns: 1.4rem 1fr; gap: 0.5rem; align-items: start; color: var(--muted); }
+.boot-step.done { color: var(--ok); }
+.boot-step.current { color: var(--text); font-weight: 700; }
+.boot-mark { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; margin-top: 0.15rem; }
+.boot-step.current .boot-mark { border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: boot-spin 0.9s linear infinite; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+.boot-stalled { color: var(--bad); margin: 1rem 0 0; }
+
 .jar-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; }
 
 /* Goal bar */
@@ -137,6 +148,18 @@ td.num, .equation td:last-child { text-align: right; font-variant-numeric: tabul
 }
 
 /* Poltergeist panel */
+/*
+ * The hero action of the demo: --accent-ink on --accent (contrast checked by
+ * docs/perf/check-contrast.mjs). The glow pulses; under reduced motion the
+ * rule above stops it and the still glow stays. The focus ring is --focus with
+ * a dark gap, so it reads against the button and the card.
+ */
+.summon-button { display: block; width: 100%; margin-top: 1rem; min-height: 56px; padding: 0.8rem 1.6rem; font-size: 1.2rem; border-color: #ffd58a; box-shadow: 0 0 18px 2px rgb(246 182 75 / 0.4); animation: summon-glow 2.6s ease-in-out infinite; }
+.summon-button:hover:not(:disabled) { background: #ffc865; }
+.summon-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--accent-ink), 0 0 18px 2px rgb(246 182 75 / 0.4); }
+.summon-button:disabled { opacity: 1; background: #3a3147; border-color: #5a4d6b; color: var(--text); box-shadow: none; animation: none; }
+@keyframes summon-glow { 0%, 100% { box-shadow: 0 0 14px 1px rgb(246 182 75 / 0.3); } 50% { box-shadow: 0 0 26px 6px rgb(246 182 75 / 0.55); } }
+@media (min-width: 721px) { .summon-button { width: auto; } }
 .summon-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
 .duel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .meter.ok { border-color: var(--ok); }
@@ -205,6 +228,12 @@ meter::-moz-meter-bar { background: var(--meter-fill, var(--ok)); border-radius:
 .sprite.brewing { animation: haunt 1.8s linear infinite; }
 .sprite.buried { animation: buried 1.4s ease-in forwards; }
 .sprite.escaped { animation: escaped 1.4s ease-in forwards; filter: drop-shadow(0 0 7px var(--bad)); }
+/* After the storm: a faint graveyard and the tally, still. */
+.sky.rest { display: flex; flex-direction: column; justify-content: center; gap: 0.25rem; padding: 0 3rem 0 0.8rem; animation: rest-in 0.6s ease-out both; }
+.rest-graves { font-size: 1rem; line-height: 1; letter-spacing: 0.1em; opacity: 0.55; white-space: nowrap; overflow: hidden; }
+.rest-tally { font-size: 0.85rem; color: var(--muted); }
+.sky.rest .sky-end { opacity: 0.7; }
+@keyframes rest-in { from { opacity: 0; } to { opacity: 1; } }
 .sky.still { display: flex; align-items: center; padding: 0 0.8rem; font-size: 1.4rem; }
 @keyframes haunt {
   0% { transform: translate(-2rem, -50%); opacity: 0; }

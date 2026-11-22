@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { formatUsdc } from '../money';
+import { formatUsdcExact, formatUsdcHeadline } from '../money';
 
 export interface DriftMeterProps {
   /** Expected minus reported, in base units: positive is lost money, negative is conjured money. */
@@ -42,8 +42,8 @@ export function DriftMeter({ drift, label, lost = 0n, conjured = 0n }: DriftMete
       </svg>
       <figcaption>
         <span className="meter__label">{label} drift</span>
-        <strong className="meter__value" data-testid={`drift-${label.toLowerCase().replace(/\W+/g, '-')}`}>
-          {formatUsdc(drift)}
+        <strong className="meter__value" data-testid={`drift-${label.toLowerCase().replace(/\W+/g, '-')}`} title={`Exactly ${formatUsdcExact(drift)}`}>
+          {formatUsdcHeadline(drift)}
         </strong>
         <span className="meter__verdict">
           <span aria-hidden="true">{still ? '✓ ' : '✗ '}</span>

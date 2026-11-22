@@ -121,7 +121,8 @@ describe('FaultTable', () => {
 
   it('the meters keep the per-account totals from the report', () => {
     render(<DriftMeter title="Vibe Pay (twin)" report={duel.twin} />);
-    expect(screen.getByTestId('drift-twin')).toHaveTextContent(/^1\.500000$/);
+    expect(screen.getByTestId('drift-twin')).toHaveTextContent(/^1\.50$/);
+    expect(screen.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 1.500000 USDC');
     const meter = screen.getByTestId('meter-twin');
     expect(within(meter).getByText('Conjured').nextElementSibling).toHaveTextContent('1024.254820');
     expect(within(meter).getByText('Lost').nextElementSibling).toHaveTextContent('1025.754820');

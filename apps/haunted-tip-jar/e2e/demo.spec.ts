@@ -63,16 +63,21 @@ test('demo path', async ({ page, context }) => {
   await expect(page.locator('[data-testid="storm"][data-state="replaying"]')).toBeVisible({ timeout: 90_000 });
   await expect.poll(async () => Number(await page.getByTestId('storm-twin-drifted').textContent())).toBeGreaterThan(0);
   await expect(page.getByTestId('storm-ossuary-drifted')).toHaveText('0');
-  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.000000', { timeout: 90_000 });
-  await expect(page.getByTestId('storm-status')).toHaveText(
-    'Storm finished: drift 0.000000 USDC on Ossuary, 5871.276351 USDC on Vibe Pay (seed 7, 200 events).',
-  );
+  await expect(page.getByTestId('drift-ossuary')).toHaveText('0.00', { timeout: 90_000 });
+  await expect(page.getByTestId('drift-ossuary')).toHaveAttribute('title', 'Exactly 0.000000 USDC');
+  await expect(page.getByTestId('drift-twin')).toHaveText('5,871.28');
+  await expect(page.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 5871.276351 USDC');
+  // One sentence, in the one live region for the result.
+  await expect(page.getByTestId('storm-status')).toHaveText('Storm finished: drift 0.00 USDC on Ossuary, 5,871.28 USDC on Vibe Pay (seed 7, 200 events).');
+  await expect(page.locator('[aria-live]').filter({ hasText: 'Storm finished' })).toHaveCount(1);
+  // The lanes rest with a faint graveyard and the meters' counts.
+  await expect(page.getByTestId('rest-ossuary')).toContainText('73 buried · 0 got through');
+  await expect(page.getByTestId('rest-twin')).toContainText('23 buried · 50 got through');
   // Ghosts by fault: the double-tap row drifted 8/8 but nets to zero; it shows lost and conjured instead.
   const doubleTap = page.getByRole('row', { name: /Concurrent double-tap/ });
   await expect(doubleTap).toContainText('8/8');
   await expect(doubleTap.getByRole('cell').nth(3)).toHaveText('2487.332129');
   await expect(doubleTap.getByRole('cell').nth(4)).toHaveText('2487.332129');
-  await expect(page.getByTestId('drift-twin')).not.toHaveText('0.000000');
   await expect(page.getByTestId('cx-twin')).toContainText('fault');
   await expect(page.getByTestId('epitaphs').getByRole('listitem').first()).toContainText('buried by');
 

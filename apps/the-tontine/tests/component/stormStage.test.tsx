@@ -45,9 +45,23 @@ describe('The storm stage', () => {
     expect(screen.getByTestId('storm-stage')).toHaveAttribute('data-state', 'done');
     expect(onFinished).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Storm finished: drift 0.00 USDC on Ossuary, 0.00 USDC (lost 32.687968 USDC, conjured 32.687968 USDC) on Vibe Pay.',
+      'Storm finished: drift 0.00 USDC on Ossuary, 0.00 USDC (lost 32.69 USDC, conjured 32.69 USDC) on Vibe Pay.',
     );
+    // The announcement is visually hidden: the result's headline shows the same facts on screen.
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
     expect(screen.getByTestId('stage-ossuary-buried')).toHaveTextContent('2');
+    // The lanes do not go blank: each rests with its graves and the same counts as its gauge.
+    expect(screen.getByTestId('lane-ossuary')).toHaveClass('lane--rest');
+    expect(screen.getByTestId('lane-ossuary')).toHaveTextContent(
+      `${screen.getByTestId('stage-ossuary-buried').textContent} buried · ${screen.getByTestId('stage-ossuary-through').textContent} got through`,
+    );
+    expect(screen.getByTestId('lane-ossuary')).toHaveTextContent('2 buried · 0 got through');
+    expect(screen.getByTestId('lane-twin')).toHaveTextContent(
+      `${screen.getByTestId('stage-twin-buried').textContent} buried · ${screen.getByTestId('stage-twin-through').textContent} got through`,
+    );
+    expect(screen.getByTestId('lane-twin').textContent).toContain('💸');
+    expect(screen.getByTestId('lane-ossuary').textContent).not.toContain('💸');
+    expect(document.querySelectorAll('.sprite')).toHaveLength(0);
   });
 
   it('with reduced motion there are no moving ghosts: the final state and the announcement come at once', () => {
@@ -55,7 +69,9 @@ describe('The storm stage', () => {
     render(<StormStage running={false} phase={null} result={result} reduced onFinished={onFinished} />);
     expect(screen.getByTestId('storm-stage')).toHaveAttribute('data-state', 'done');
     expect(document.querySelectorAll('.sprite')).toHaveLength(0);
-    expect(screen.getByTestId('lane-twin')).toHaveTextContent('👻 → 💸');
+    // A still picture of the end state: the resting lane, no moving ghosts.
+    expect(screen.getByTestId('lane-twin')).toHaveClass('lane--rest');
+    expect(screen.getByTestId('lane-twin')).toHaveTextContent(/^\S*🪦\S*💸\S*\d+ buried · [1-9]\d* got through/u);
     expect(percent('twin')).toBe(100);
     expect(percent('ossuary')).toBe(0);
     expect(onFinished).toHaveBeenCalledTimes(1);

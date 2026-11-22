@@ -7,13 +7,13 @@ import { App } from '../../src/ui/App';
 export function spyRuntime(base: Runtime = memoryRuntime()) {
   const sessions: Session[] = [];
   const runtime: Runtime = {
-    open: async () => {
-      const s = await base.open();
+    open: async (onStage) => {
+      const s = await base.open(onStage);
       sessions.push(s);
       return s;
     },
-    reset: async (current) => {
-      const s = await base.reset(current);
+    reset: async (current, onStage) => {
+      const s = await base.reset(current, onStage);
       sessions.push(s);
       return s;
     },

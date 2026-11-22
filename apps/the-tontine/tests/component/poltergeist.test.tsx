@@ -20,6 +20,11 @@ describe('Summon the Poltergeist', () => {
     expect(panel.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.00 USDC$/);
     expect(panel.getByText('No drift: every cent is where it should be')).toBeInTheDocument();
     expect(panel.getByTestId('drift-vibe-pay')).not.toHaveTextContent(/^0\.00 USDC$/);
+    // Headlines to the cent; the exact amount is in the title.
+    expect(panel.getByTestId('drift-vibe-pay')).toHaveTextContent(/^−?[\d,]+\.\d{2} USDC$/);
+    expect(panel.getByTestId('drift-vibe-pay')).toHaveAttribute('title', expect.stringMatching(/^Exactly −?[\d,]+\.\d{6} USDC$/));
+    expect(panel.getByTestId('drift-ossuary')).toHaveAttribute('title', 'Exactly 0.000000 USDC');
+    expect(panel.getByTestId('seance-summary')).toHaveTextContent(/^Seed 7, 200 events\. Ossuary drift 0\.00 USDC\. Vibe Pay drift −?[\d,]+\.\d{2} USDC \((lost|conjured) [\d,]+\.\d{2} USDC.*\)\.$/);
     expect(panel.getByText(/Drifting: money (lost|conjured)/)).toBeInTheDocument();
 
     const ossuary = within(panel.getByRole('article', { name: 'Ossuary' }));
@@ -36,6 +41,10 @@ describe('Summon the Poltergeist', () => {
     // The stage's polite live region says how the storm ended; Vibe Pay's meter is full, Ossuary's empty.
     expect(panel.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, .+ on Vibe Pay\.$/);
     expect(panel.getByTestId('storm-status')).not.toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, 0\.00 USDC on Vibe Pay/);
+    expect(panel.getByTestId('storm-status')).not.toHaveTextContent(/\.\d{3}/);
+    // Exactly one live region carries the result.
+    expect([...document.querySelectorAll('[aria-live]')].filter((e) => /Storm finished/.test(e.textContent ?? ''))).toHaveLength(1);
+    expect(screen.getByTestId('announcer')).not.toHaveTextContent(/Storm finished|drift/);
     expect(panel.getByTestId('gauge-ossuary')).toHaveAttribute('data-percent', '0');
     expect(panel.getByTestId('gauge-twin')).toHaveAttribute('data-percent', '100');
     // No drifted row in either table reads zero for money moved.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatUsdc, formatUsdcShort, goalPerMille, MAX_AMOUNT, parseUsdc } from '../../src/money';
+import fc from 'fast-check';
+import { formatUsdc, formatUsdcHeadline, formatUsdcShort, goalPerMille, MAX_AMOUNT, parseUsdc } from '../../src/money';
 
 const ok = (text: string) => {
   const r = parseUsdc(text);
@@ -67,5 +68,36 @@ describe('goalPerMille', () => {
     expect(goalPerMille(500n, 100n)).toBe(1000);
     expect(goalPerMille(-5n, 100n)).toBe(0);
     expect(goalPerMille(5n, 0n)).toBe(0);
+  });
+});
+
+describe('formatUsdcHeadline', () => {
+  it.each([
+    [5_871_276_351n, '5,871.28'],
+    [0n, '0.00'],
+    [1_500_000n, '1.50'],
+    [1_004_999n, '1.00'],
+    [1_005_000n, '1.01'],
+    [-2_487_332_129n, '-2,487.33'],
+    [55_504_318_662n, '55,504.32'],
+  ])('%s → %j', (units, text) => expect(formatUsdcHeadline(units)).toBe(text));
+
+  it('never shows real drift as 0.00: below half a cent it shows every decimal', () => {
+    expect(formatUsdcHeadline(1n)).toBe('0.000001');
+    expect(formatUsdcHeadline(-4_999n)).toBe('-0.004999');
+  });
+
+  it('is within half a cent of the exact amount, and zero only for zero', () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: -(10n ** 15n), max: 10n ** 15n }), (x) => {
+        const shown = formatUsdcHeadline(x).replace(/,/g, '');
+        const neg = shown.startsWith('-');
+        const [whole, frac = ''] = shown.replace('-', '').split('.');
+        const units = (BigInt(whole!) * 1_000_000n + BigInt(frac.padEnd(6, '0'))) * (neg ? -1n : 1n);
+        expect((units > x ? units - x : x - units) <= 5_000n).toBe(true);
+        expect(units === 0n).toBe(x === 0n);
+      }),
+      { numRuns: 500 },
+    );
   });
 });

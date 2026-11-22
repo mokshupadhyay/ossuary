@@ -5,8 +5,8 @@
 //
 // Post-processing used for the committed images (ImageMagick 7 and ffmpeg), run in docs/img/:
 //   crop the storm shots to the part with both drift meters:
-//     tontine-storm-desktop 1116x960+0+0, tontine-storm-mobile 366x960+0+0,
-//     tipjar-storm-desktop 1440x1180+0+0, tipjar-storm-mobile 390x1290+0+0
+//     tontine-storm-desktop 1116x960+0+0, tontine-storm-mobile 366x1000+0+0,
+//     tipjar-storm-desktop 1440x1300+0+0, tipjar-storm-mobile 390x1540+0+0
 //     magick raw/<in>.png -crop <WxH+0+0> +repage raw/c-<in>.png
 //   then reduce every PNG to a 256-colour palette:
 //     magick <in>.png -strip -dither None -colors 256 -define png:compression-level=9 PNG8:<out>.png

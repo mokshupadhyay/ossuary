@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Boot } from '../boot';
+import type { BootStage, StageListener } from '../bootProgress';
 import type { TipJar } from '../jar';
 import type { OverlayBus } from '../overlayBus';
 import { Announcer } from './Announcer';
+import { BootProgress, BROWSER_REQUIREMENT } from './BootProgress';
 import { Coffin } from './Coffin';
 import { OverlayPage } from './Ghosts';
 import { JarView } from './JarView';
 import { hrefFor, useRoute, type Route } from './routes';
 
 export interface AppProps {
-  /** Opens the jar. Called once, the first time a page needs it. */
-  boot: () => Promise<Boot>;
+  /** Opens the jar, reporting each start-up stage. Called once, the first time a page needs it. */
+  boot: (onStage?: StageListener) => Promise<Boot>;
   bus: OverlayBus;
   /** The poltergeist panel (task 6); injected so the jar pages do not load the engine. */
   poltergeist?: () => ReactNode;
@@ -64,13 +66,14 @@ export function App({ boot, bus, poltergeist, intervalMs }: AppProps) {
   const route = useRoute();
   const [state, setState] = useState<Boot | null>(null);
   const [jar, setJar] = useState<TipJar | null>(null);
+  const [stage, setStage] = useState<BootStage | null>(null);
   const started = useRef(false);
   const needsJar = route === 'jar' || route === 'coffin';
 
   useEffect(() => {
     if (!needsJar || started.current) return;
     started.current = true;
-    void boot().then((b) => {
+    void boot(setStage).then((b) => {
       setState(b);
       if (b.kind === 'ready') setJar(b.jar);
     });
@@ -82,11 +85,7 @@ export function App({ boot, bus, poltergeist, intervalMs }: AppProps) {
   if (route === 'poltergeist') {
     body = poltergeist ? poltergeist() : <p className="hint">The poltergeist is resting.</p>;
   } else if (!state) {
-    body = (
-      <p className="hint" role="status">
-        Opening the jar… (first load sets up Postgres in your browser)
-      </p>
-    );
+    body = <BootProgress stage={stage} />;
   } else if (state.kind === 'locked') {
     body = (
       <section className="card" role="alert">
@@ -96,9 +95,11 @@ export function App({ boot, bus, poltergeist, intervalMs }: AppProps) {
     );
   } else if (state.kind === 'error') {
     body = (
-      <p className="error" role="alert">
-        Could not open the jar: {state.message}
-      </p>
+      <section className="card" role="alert">
+        <h1>Could not open the jar</h1>
+        <p className="error">{state.message}</p>
+        <p data-testid="browser-requirement">{BROWSER_REQUIREMENT}</p>
+      </section>
     );
   } else if (jar) {
     const reset = async () => setJar(await state.reset());

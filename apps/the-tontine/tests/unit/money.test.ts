@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { formatUsdc, MAX_CONTRIBUTION, MoneyInputError, parseUsdc } from '../../src/money';
+import { formatUsdc, formatUsdcExact, formatUsdcHeadline, MAX_CONTRIBUTION, MoneyInputError, parseUsdc } from '../../src/money';
 
 describe('parseUsdc', () => {
   it.each([
@@ -53,6 +53,48 @@ describe('formatUsdc', () => {
       fc.property(fc.bigInt({ min: 1n, max: MAX_CONTRIBUTION }), (x) => {
         expect(parseUsdc(formatUsdc(x))).toBe(x);
         expect(parseUsdc(formatUsdc(x, { code: false }))).toBe(x);
+      }),
+      { numRuns: 500 },
+    );
+  });
+});
+
+describe('formatUsdcHeadline and formatUsdcExact', () => {
+  it.each([
+    [5_871_276_351n, '5,871.28 USDC', '5,871.276351 USDC'],
+    [0n, '0.00 USDC', '0.000000 USDC'],
+    [1_004_999n, '1.00 USDC', '1.004999 USDC'],
+    [1_005_000n, '1.01 USDC', '1.005000 USDC'],
+    [-8_652_746_803n, '−8,652.75 USDC', '−8,652.746803 USDC'],
+    [999_995_000n, '1,000.00 USDC', '999.995000 USDC'],
+  ])('%s: headline %j, exact %j', (amount, headline, exact) => {
+    expect(formatUsdcHeadline(amount)).toBe(headline);
+    expect(formatUsdcExact(amount)).toBe(exact);
+  });
+
+  it('never shows real drift as 0.00: below half a cent it shows the exact amount', () => {
+    expect(formatUsdcHeadline(1n)).toBe('0.000001 USDC');
+    expect(formatUsdcHeadline(-4_999n, { code: false })).toBe('−0.004999');
+  });
+
+  it('is within half a cent of the exact amount, and zero only for zero', () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: -(10n ** 15n), max: 10n ** 15n }), (x) => {
+        const shown = formatUsdcHeadline(x, { code: false }).replace('−', '-').replace(/,/g, '');
+        const [whole, frac = ''] = shown.replace('-', '').split('.');
+        const units = (BigInt(whole!) * 1_000_000n + BigInt(frac.padEnd(6, '0'))) * (shown.startsWith('-') ? -1n : 1n);
+        const diff = units > x ? units - x : x - units;
+        expect(diff <= 5_000n).toBe(true);
+        expect(units === 0n).toBe(x === 0n);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it('the exact form round-trips every valid amount', () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: 1n, max: MAX_CONTRIBUTION }), (x) => {
+        expect(parseUsdc(formatUsdcExact(x))).toBe(x);
       }),
       { numRuns: 500 },
     );

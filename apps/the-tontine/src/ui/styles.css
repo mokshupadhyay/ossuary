@@ -194,11 +194,51 @@ code {
   border-color: var(--ember);
   font-weight: 700;
 }
+/*
+ * The hero action of the demo. Ink #1a0b20 on ghost #e6d4fa (contrast checked
+ * by docs/perf/check-contrast.mjs). The glow pulses; under reduced motion it
+ * stays still. The focus ring is the gold one, plus a dark gap so it reads
+ * against the light button and the dark panel alike.
+ */
 .btn--summon {
-  background: linear-gradient(180deg, #3b1a3f, #1d0d20);
-  border-color: #b48cd6;
+  min-height: 56px;
+  padding: 0.8rem 1.75rem;
+  background: #e6d4fa;
+  border: 2px solid #f6efff;
+  color: #1a0b20;
+  font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  box-shadow: 0 0 18px 2px rgb(196 160 240 / 0.45);
+  animation: summon-glow 2.6s ease-in-out infinite;
+}
+.btn--summon:hover:not(:disabled) {
+  background: #f6efff;
+  border-color: #ffffff;
+}
+.btn--summon:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 3px #1a0b20,
+    0 0 18px 2px rgb(196 160 240 / 0.45);
+}
+.btn--summon:disabled {
+  background: #4a3456;
+  border-color: #6b5080;
+  color: #f3e9d2;
+  box-shadow: none;
+  animation: none;
+  opacity: 1;
+}
+@keyframes summon-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 14px 1px rgb(196 160 240 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 26px 6px rgb(196 160 240 / 0.6);
+  }
 }
 
 /* Panels */
@@ -930,6 +970,39 @@ fieldset.members {
 .lane--still .lane__end {
   display: none;
 }
+/* After the storm: a faint graveyard and the tally, still. */
+.lane__rest {
+  position: absolute;
+  inset: 0 3rem 0 0.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  animation: lane-rest 0.6s ease-out both;
+}
+.lane__graves {
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  opacity: 0.55;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lane__tally {
+  font-size: 0.875rem;
+  color: var(--ash);
+}
+.lane--rest .lane__end {
+  opacity: 0.7;
+}
+@keyframes lane-rest {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .sprite {
   position: absolute;
   left: 0;
@@ -1163,6 +1236,58 @@ fieldset.members {
 .fatal {
   padding: 3rem 0;
   text-align: center;
+}
+
+/* Start-up checklist: one line per real stage; only the reported stage is current. */
+.boot {
+  max-width: 36rem;
+  margin: 2.5rem auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--wood-3);
+  border-radius: var(--radius);
+  background: var(--wood);
+}
+.boot h2 {
+  margin-top: 0;
+  color: var(--gold);
+}
+.boot__steps {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+}
+.boot__step {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr;
+  gap: 0.5rem;
+  align-items: start;
+  color: var(--ash);
+}
+.boot__step--done {
+  color: var(--bone);
+}
+.boot__step--current {
+  color: var(--parchment);
+  font-weight: 700;
+}
+.boot__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.2rem;
+}
+.boot__step--current .boot__mark {
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  border-top-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+.boot__stalled {
+  margin: 1rem 0 0;
+  color: var(--ember);
 }
 
 .colophon {

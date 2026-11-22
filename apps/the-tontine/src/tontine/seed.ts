@@ -23,7 +23,10 @@ export async function seedDemoCircle(service: TontineService): Promise<string> {
   return id;
 }
 
-/** Seeds the demo circle only when the database has no circle yet. */
-export async function seedIfEmpty(service: TontineService): Promise<void> {
-  if ((await service.listCircles()).length === 0) await seedDemoCircle(service);
+/** Seeds the demo circle only when the database has no circle yet. `onSeeding` is called just before it starts. */
+export async function seedIfEmpty(service: TontineService, onSeeding?: () => void): Promise<void> {
+  if ((await service.listCircles()).length === 0) {
+    onSeeding?.();
+    await seedDemoCircle(service);
+  }
 }

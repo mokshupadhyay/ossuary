@@ -11,7 +11,7 @@ afterEach(cleanup);
 const WAIT = { timeout: 30_000 };
 
 describe('PoltergeistPanel', () => {
-  it('a small storm: Ossuary at 0.000000, the twin drifting with its fault named, epitaphs listed', async () => {
+  it('a small storm: Ossuary at 0.00 (exactly 0.000000), the twin drifting with its fault named, epitaphs listed', async () => {
     render(
       <Announcer>
         <PoltergeistPanel initialSize={30} minSize={21} />
@@ -24,14 +24,28 @@ describe('PoltergeistPanel', () => {
     expect(screen.getByRole('button', { name: /…/ })).toBeDisabled();
 
     const ossuary = await screen.findByTestId('meter-ossuary', {}, WAIT);
-    expect(screen.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.000000$/);
+    // Headlines to the cent, exact amounts in the title.
+    expect(screen.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.00$/);
+    expect(screen.getByTestId('drift-ossuary')).toHaveAttribute('title', 'Exactly 0.000000 USDC');
     expect(within(ossuary).getByText('Not one minor unit out of place.')).toBeInTheDocument();
-    expect(screen.getByTestId('drift-twin')).not.toHaveTextContent(/^0\.000000$/);
+    expect(screen.getByTestId('drift-twin')).toHaveTextContent(/^-?[\d,]+\.\d{2}$/);
+    expect(screen.getByTestId('drift-twin')).not.toHaveTextContent(/^0\.00$/);
+    expect(screen.getByTestId('drift-twin')).toHaveAttribute('title', expect.stringMatching(/^Exactly -?\d+\.\d{6} USDC$/));
     expect(screen.getByTestId('cx-twin')).toHaveTextContent(/fault [a-z-]+/);
     expect(screen.queryByTestId('cx-ossuary')).toBeNull();
     expect(within(screen.getByTestId('epitaphs')).getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(screen.getByTestId('epitaphs')).toHaveTextContent('buried by');
     expect(screen.getAllByRole('row').length).toBe(9); // header + 8 faults
+    // Each meter rests with a faint graveyard and the same counts as its stats.
+    for (const side of ['ossuary', 'twin'] as const) {
+      const meter = screen.getByTestId(`meter-${side}`);
+      const blocked = within(meter).getByText('Ghosts blocked').nextElementSibling!.textContent;
+      const drifted = within(meter).getByText('Ghosts that drifted').nextElementSibling!.textContent;
+      expect(screen.getByTestId(`rest-${side}`)).toHaveTextContent(`${blocked} buried · ${drifted} got through`);
+      expect(screen.getByTestId(`rest-${side}`)).toHaveAttribute('aria-hidden', 'true');
+    }
+    expect(screen.getByTestId('rest-ossuary')).toHaveTextContent(/ 0 got through/);
+    expect(screen.getByTestId('rest-twin').textContent).toContain('💸');
     // Seed 7 × 30: double-tap and crash-mid-step drift but net to zero; their rows must still show money.
     for (const row of screen.getAllByRole('row').slice(1)) {
       const cells = within(row).getAllByRole('cell').map((c) => c.textContent ?? '');
@@ -39,7 +53,7 @@ describe('PoltergeistPanel', () => {
       const money = cells.slice(3);
       expect(money.some((m) => m !== '0.000000')).toBe(drifted > 0);
     }
-    await waitFor(() => expect(screen.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.000000 USDC on Ossuary, [1-9]\d*\.\d{6} USDC on Vibe Pay/), WAIT);
+    await waitFor(() => expect(screen.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, [1-9][\d,]*\.\d{2} USDC on Vibe Pay/), WAIT);
     expect(screen.getByRole('button', { name: /summon the poltergeist/i })).toBeEnabled();
   }, 60_000);
 
@@ -76,11 +90,11 @@ describe('PoltergeistPanel', () => {
     expect(meterValues.at(-1)).toBeGreaterThan(meterValues[0]!);
 
     // Final numbers, and the polite live region says so.
-    expect(screen.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.000000$/);
+    expect(screen.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.00$/);
     const status = screen.getByTestId('storm-status');
     expect(status).toHaveAttribute('role', 'status');
     expect(status).toHaveAttribute('aria-live', 'polite');
-    await waitFor(() => expect(status).toHaveTextContent(/^Storm finished: drift 0\.000000 USDC on Ossuary, \d+\.\d{6} USDC on Vibe Pay \(seed 7, 30 events\)\.$/));
+    await waitFor(() => expect(status).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, [\d,]+\.\d{2} USDC on Vibe Pay \(seed 7, 30 events\)\.$/));
     expect(status).toHaveTextContent(screen.getByTestId('drift-twin').textContent!);
   }, 60_000);
 
@@ -103,7 +117,7 @@ describe('PoltergeistPanel', () => {
       await screen.findByTestId('meter-twin', {}, WAIT);
       // No replay state was ever entered: the status went from a phase straight to the result.
       expect(screen.queryByTestId('storm')).toBeNull();
-      await waitFor(() => expect(screen.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.000000 USDC on Ossuary/));
+      await waitFor(() => expect(screen.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary/));
     } finally {
       window.matchMedia = original;
     }

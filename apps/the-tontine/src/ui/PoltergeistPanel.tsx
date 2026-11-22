@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { PoltergeistReport } from '@ossuary/core/poltergeist';
-import { formatUsdc } from '../money';
+import { formatUsdc, formatUsdcExact, formatUsdcHeadline } from '../money';
 import { DEFAULT_SEED, MAX_SEED, STORM_SIZES, type SeancePhase, type SeanceResult, type StormSize } from '../tontine/seance';
 import { describeDrift, lostAndConjured } from '../tontine/stormView';
 import { DriftMeter } from './DriftMeter';
@@ -21,6 +21,11 @@ const PHASE_TEXT: Record<SeancePhase, string> = {
   twin: 'Now it is haunting Vibe Pay…',
   books: 'Counting the circle’s books…',
 };
+
+/** A headline amount: to the cent, with the exact value in its title. */
+function Headline({ amount }: { amount: bigint }) {
+  return <strong title={`Exactly ${formatUsdcExact(amount)}`}>{formatUsdcHeadline(amount)}</strong>;
+}
 
 function Side({ title, report, story }: { title: string; report: PoltergeistReport; story: string }) {
   const total = BigInt(report.drift.total);
@@ -177,7 +182,7 @@ export function PoltergeistPanel({ running, phase, result, error, disabled, onSu
             ))}
           </select>
         </div>
-        <button type="submit" className="btn btn--summon" disabled={running || disabled}>
+        <button type="submit" className="btn btn--summon" data-testid="summon-button" disabled={running || disabled}>
           {running ? 'Summoning…' : 'Summon the Poltergeist'}
         </button>
         {seedError && (
@@ -202,9 +207,11 @@ export function PoltergeistPanel({ running, phase, result, error, disabled, onSu
 
       {result && replayed === result && (
         <div className="seance__result" data-testid="seance-result">
-          <p className="seance__summary">
-            Seed {result.seed}, {result.size.toLocaleString('en-US')} events. Ossuary drift <strong>{formatUsdc(BigInt(result.ossuary.drift.total))}</strong>
-            . Vibe Pay drift <strong>{formatUsdc(BigInt(result.twin.drift.total))}</strong> ({describeDrift(lostAndConjured(result.twin.drift))}).
+          {/* The headline, to the cent; exact amounts are in the title and the rows below. The storm stage's status is the one announcement. */}
+          <p className="seance__summary" data-testid="seance-summary">
+            Seed {result.seed}, {result.size.toLocaleString('en-US')} events. Ossuary drift{' '}
+            <Headline amount={BigInt(result.ossuary.drift.total)} />. Vibe Pay drift <Headline amount={BigInt(result.twin.drift.total)} /> (
+            {describeDrift(lostAndConjured(result.twin.drift), { headline: true })}).
           </p>
           <div className="split">
             <Side

@@ -71,11 +71,13 @@ export async function migrateApp(db: Db): Promise<void> {
   for (const statement of APP_SCHEMA) await db.execute(statement);
 }
 
-/** Opens PGlite at `dataDir` (default: in memory) and migrates it. */
-export async function openDatabase(options: { dataDir?: string } = {}): Promise<AppDb> {
+/** Opens PGlite at `dataDir` (default: in memory) and migrates it. `onStarted` runs once Postgres is up, before the migrations. */
+export async function openDatabase(options: { dataDir?: string; onStarted?: () => void } = {}): Promise<AppDb> {
   const client = options.dataDir ? new PGlite(options.dataDir) : new PGlite();
   const db = drizzle(client) as unknown as Db;
   try {
+    await client.waitReady;
+    options.onStarted?.();
     await migrateApp(db);
   } catch (e) {
     await client.close();

@@ -3,13 +3,14 @@ import './styles.css';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bootBrowser, type Boot } from './boot';
+import type { StageListener } from './bootProgress';
 import { createOverlayBus } from './overlayBus';
 import { App } from './ui/App';
 
 const bus = createOverlayBus();
 let booted: Promise<Boot> | null = null;
 // One boot per page, even under StrictMode's double effects.
-const boot = () => (booted ??= bootBrowser(bus));
+const boot = (onStage?: StageListener) => (booted ??= bootBrowser(bus, { onStage }));
 
 // The poltergeist engine and the twin load only when the panel is opened.
 const PoltergeistPanel = lazy(() => import('./ui/PoltergeistPanel').then((m) => ({ default: m.PoltergeistPanel })));

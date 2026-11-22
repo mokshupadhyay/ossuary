@@ -51,6 +51,24 @@ export function formatUsdcShort(units: bigint): string {
   return f === '' ? `${sign}${whole}` : `${sign}${whole}.${f}`;
 }
 
+const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/**
+ * A headline amount, to the cent and grouped: 5871276351n → "5,871.28" (half
+ * away from zero, in bigint). Display only: the exact value stays in the
+ * detail rows and in the headline's `title` (formatUsdc). An amount that is
+ * not zero but would show as 0.00 is shown exactly instead, so real drift
+ * never reads as none.
+ */
+export function formatUsdcHeadline(units: bigint): string {
+  const neg = units < 0n;
+  const abs = neg ? -units : units;
+  const cent = UNIT / 100n;
+  const cents = (abs + cent / 2n) / cent;
+  if (cents === 0n && abs !== 0n) return formatUsdc(units);
+  return `${neg && cents > 0n ? '-' : ''}${group((cents / 100n).toString())}.${(cents % 100n).toString().padStart(2, '0')}`;
+}
+
 /** Progress toward a goal in per-mille, clamped to 0–1000. The only ratio in the app, and it stays in bigint. */
 export function goalPerMille(held: bigint, goal: bigint): number {
   if (goal <= 0n || held <= 0n) return 0;
