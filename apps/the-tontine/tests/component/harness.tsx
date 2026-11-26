@@ -24,7 +24,7 @@ export function spyRuntime(base: Runtime = memoryRuntime()) {
 export async function renderApp(spy = spyRuntime()) {
   const user = userEvent.setup();
   const utils = render(<App runtime={spy.runtime} />);
-  await screen.findByRole('heading', { name: 'The Midnight Circle', level: 2 }, { timeout: 30_000 });
+  await screen.findByRole('heading', { name: 'The Midnight Circle', level: 2 }, { timeout: 60_000 });
   return { user, spy, ...utils };
 }
 

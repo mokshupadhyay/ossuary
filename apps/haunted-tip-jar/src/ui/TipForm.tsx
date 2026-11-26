@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { TipJar } from '../jar';
 import { formatUsdcShort, parseUsdc } from '../money';
 import { useAnnounce } from './Announcer';
+import type { Track } from './JarView';
 
 const newKey = () => globalThis.crypto.randomUUID();
 
@@ -10,7 +11,20 @@ const newKey = () => globalThis.crypto.randomUUID();
  * minted when the form is shown, reused by every press of Send (a double-tap
  * included), and replaced only after the rail accepts the tip.
  */
-export function TipForm({ jar, onDone }: { jar: TipJar; onDone: () => void }) {
+const untracked: Track = (action) => action();
+
+export function TipForm({
+  jar,
+  onDone,
+  disabled = false,
+  track = untracked,
+}: {
+  jar: TipJar;
+  onDone: () => void;
+  /** True while the jar is being reset: nothing may be sent. */
+  disabled?: boolean;
+  track?: Track;
+}) {
   const announce = useAnnounce();
   const key = useRef(newKey());
   const [viewer, setViewer] = useState('');
@@ -21,6 +35,7 @@ export function TipForm({ jar, onDone }: { jar: TipJar; onDone: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (disabled) return;
     const parsed = parseUsdc(amount);
     if (!parsed.ok) return setError(parsed.error);
     if (viewer.trim() === '') return setError('Enter your name');
@@ -28,7 +43,7 @@ export function TipForm({ jar, onDone }: { jar: TipJar; onDone: () => void }) {
     const sentKey = key.current;
     setBusy((n) => n + 1);
     try {
-      const r = await jar.sendTip(sentKey, { viewer, amount: parsed.units, message });
+      const r = await track(() => jar.sendTip(sentKey, { viewer, amount: parsed.units, message }));
       if (r.ok) {
         // Several presses may resolve; only the first moves on to a new key.
         if (key.current === sentKey) {
@@ -78,7 +93,7 @@ export function TipForm({ jar, onDone }: { jar: TipJar; onDone: () => void }) {
           {error}
         </p>
       )}
-      <button type="submit" aria-busy={busy > 0}>
+      <button type="submit" aria-busy={busy > 0} disabled={disabled}>
         {busy > 0 ? 'Sending…' : 'Send tip 👻'}
       </button>
     </form>

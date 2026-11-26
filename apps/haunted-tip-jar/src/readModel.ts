@@ -192,10 +192,10 @@ export async function coffin(db: Db, jar: JarRef): Promise<CoffinReport> {
 
 export async function deliveries(db: Db, jar: JarRef, limit = 50): Promise<DeliveryRow[]> {
   const r = await db.execute(sql`
-    SELECT seq::text AS seq, event_id, type, attempt, mode, status, outcome
-    FROM tipjar_deliveries WHERE jar_id = ${jar.id} ORDER BY seq DESC LIMIT ${limit}`);
+    SELECT d.seq::text AS seq_text, d.event_id, d.type, d.attempt, d.mode, d.status, d.outcome
+    FROM tipjar_deliveries d WHERE d.jar_id = ${jar.id} ORDER BY d.seq DESC LIMIT ${limit}`);
   return r.rows.map((row) => ({
-    seq: String(row['seq']),
+    seq: String(row['seq_text']),
     eventId: String(row['event_id']),
     type: String(row['type']),
     attempt: Number(row['attempt']),

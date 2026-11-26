@@ -45,7 +45,7 @@ describe('The storm stage', () => {
     expect(screen.getByTestId('storm-stage')).toHaveAttribute('data-state', 'done');
     expect(onFinished).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Storm finished: drift 0.00 USDC on Ossuary, 0.00 USDC (lost 32.69 USDC, conjured 32.69 USDC) on Vibe Pay.',
+      'Storm finished: drift 0.00 USDC on Ossuary, 65.38 USDC (lost 32.69 USDC + conjured 32.69 USDC; net 0.00 USDC) on Vibe Pay.',
     );
     // The announcement is visually hidden: the result's headline shows the same facts on screen.
     expect(screen.getByRole('status')).toHaveClass('sr-only');

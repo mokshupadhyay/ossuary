@@ -61,17 +61,17 @@ test('seeded circle → pay a round → summon the poltergeist → reload keeps 
   const status = seance.getByTestId('storm-status');
   await expect(status).toHaveAttribute('aria-live', 'polite');
   await expect(status).toHaveText(
-    'Storm finished: drift 0.00 USDC on Ossuary, 5,871.28 USDC (lost 8,652.75 USDC, conjured 2,781.47 USDC) on Vibe Pay.',
+    'Storm finished: drift 0.00 USDC on Ossuary, 11,434.22 USDC (lost 8,652.75 USDC + conjured 2,781.47 USDC; net 5,871.28 USDC) on Vibe Pay.',
   );
   // One announcement, visually hidden; the visible headline is the summary, to the cent, exact amounts in the title.
   await expect(status).toHaveClass(/\bsr-only\b/);
   expect(await status.evaluate((e) => e.getBoundingClientRect().width * e.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
   await expect(page.locator('[aria-live]').filter({ hasText: 'Storm finished' })).toHaveCount(1);
   await expect(seance.getByTestId('seance-summary')).toHaveText(
-    'Seed 7, 200 events. Ossuary drift 0.00 USDC. Vibe Pay drift 5,871.28 USDC (lost 8,652.75 USDC, conjured 2,781.47 USDC).',
+    'Seed 7, 200 events. Ossuary drift 0.00 USDC. Vibe Pay drift 11,434.22 USDC (lost 8,652.75 USDC + conjured 2,781.47 USDC; net 5,871.28 USDC).',
   );
-  await expect(seance.getByTestId('drift-vibe-pay')).toHaveText('5,871.28 USDC');
-  await expect(seance.getByTestId('drift-vibe-pay')).toHaveAttribute('title', 'Exactly 5,871.276351 USDC');
+  await expect(seance.getByTestId('drift-vibe-pay')).toHaveText('11,434.22 USDC');
+  await expect(seance.getByTestId('drift-vibe-pay')).toHaveAttribute('title', 'Exactly 11,434.217255 USDC');
   await expect(seance.getByRole('article', { name: 'Vibe Pay' }).getByText('8,652.746803 USDC')).toBeVisible();
 
   // Ghosts by fault: the twin's double-tap row drifted, and shows the money it lost and conjured even where the total nets out.

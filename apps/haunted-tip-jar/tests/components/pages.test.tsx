@@ -13,7 +13,7 @@ import { Coffin } from '../../src/ui/Coffin';
 import { OverlayPage } from '../../src/ui/Ghosts';
 import { newClock, uuid } from '../helpers';
 
-const WAIT = { timeout: 8000 };
+const WAIT = { timeout: 60_000 };
 
 let app: AppDb;
 let db: Db;

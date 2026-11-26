@@ -4,17 +4,18 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Announcer } from '../../src/ui/Announcer';
+import { createStormRun } from '../../src/stormRun';
 import { PoltergeistPanel } from '../../src/ui/PoltergeistPanel';
 import { checkSeed, checkSize } from '../../src/poltergeist';
 
 afterEach(cleanup);
-const WAIT = { timeout: 30_000 };
+const WAIT = { timeout: 60_000 };
 
 describe('PoltergeistPanel', () => {
   it('a small storm: Ossuary at 0.00 (exactly 0.000000), the twin drifting with its fault named, epitaphs listed', async () => {
     render(
       <Announcer>
-        <PoltergeistPanel initialSize={30} minSize={21} />
+        <PoltergeistPanel store={createStormRun()} initialSize={30} minSize={21} />
       </Announcer>,
     );
     const user = userEvent.setup();
@@ -55,10 +56,10 @@ describe('PoltergeistPanel', () => {
     }
     await waitFor(() => expect(screen.getByTestId('storm-status')).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, [1-9][\d,]*\.\d{2} USDC on Vibe Pay/), WAIT);
     expect(screen.getByRole('button', { name: /summon the poltergeist/i })).toBeEnabled();
-  }, 60_000);
+  });
 
   it('animates the storm: ghosts cross both lanes, the twin climbs, Ossuary stays at zero, then it announces the drift', async () => {
-    render(<PoltergeistPanel initialSize={30} minSize={21} replayMs={1200} />);
+    render(<PoltergeistPanel store={createStormRun()} initialSize={30} minSize={21} replayMs={1200} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /summon the poltergeist/i }));
 
@@ -96,7 +97,7 @@ describe('PoltergeistPanel', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
     await waitFor(() => expect(status).toHaveTextContent(/^Storm finished: drift 0\.00 USDC on Ossuary, [\d,]+\.\d{2} USDC on Vibe Pay \(seed 7, 30 events\)\.$/));
     expect(status).toHaveTextContent(screen.getByTestId('drift-twin').textContent!);
-  }, 60_000);
+  });
 
   it('with reduced motion: no moving ghosts and no replay, straight to the numbers', async () => {
     const original = window.matchMedia;
@@ -107,7 +108,7 @@ describe('PoltergeistPanel', () => {
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
     try {
-      render(<PoltergeistPanel initialSize={30} minSize={21} />);
+      render(<PoltergeistPanel store={createStormRun()} initialSize={30} minSize={21} />);
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: /summon the poltergeist/i }));
       const sky = screen.getByTestId('sky-twin');
@@ -121,7 +122,7 @@ describe('PoltergeistPanel', () => {
     } finally {
       window.matchMedia = original;
     }
-  }, 60_000);
+  });
 
   it('validates seed and size', async () => {
     expect(checkSeed('7')).toBe(7);
@@ -132,7 +133,7 @@ describe('PoltergeistPanel', () => {
     expect(checkSize('200')).toBe(200);
     render(
       <Announcer>
-        <PoltergeistPanel />
+        <PoltergeistPanel store={createStormRun()} />
       </Announcer>,
     );
     const user = userEvent.setup();

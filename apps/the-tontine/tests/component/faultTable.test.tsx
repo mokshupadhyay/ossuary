@@ -7,7 +7,7 @@ import { PoltergeistPanel } from '../../src/ui/PoltergeistPanel';
 /* The fixture's double-tap row is the case from the review: drifted ghosts whose total nets to zero. */
 async function renderResult() {
   render(<PoltergeistPanel running={false} phase={null} result={result} error={null} disabled={false} onSummon={() => undefined} />);
-  return within(await screen.findByRole('article', { name: 'Vibe Pay' }, { timeout: 10_000 }));
+  return within(await screen.findByRole('article', { name: 'Vibe Pay' }, { timeout: 60_000 }));
 }
 
 describe('Ghosts by fault: a drifted row never reads as zero', () => {
@@ -33,11 +33,11 @@ describe('Ghosts by fault: a drifted row never reads as zero', () => {
     expect(item).toHaveTextContent('lost 32.687968 USDC, conjured 32.687968 USDC');
   });
 
-  it('keeps the meter value on the total, but a netting twin is not called drift-free', async () => {
+  it('the meter shows the gross drift (lost + conjured), so a twin whose total nets to zero still reads as drifting', async () => {
     const twin = await renderResult();
-    expect(screen.getByTestId('drift-vibe-pay')).toHaveTextContent(/^0\.00 USDC$/);
+    expect(screen.getByTestId('drift-vibe-pay')).toHaveTextContent(/^65\.38 USDC$/);
     expect(screen.getByTestId('drift-ossuary')).toHaveTextContent(/^0\.00 USDC$/);
     expect(twin.queryByText(/No drift/)).not.toBeInTheDocument();
-    expect(twin.getByText('Drifting: money lost and conjured, netting to zero')).toBeInTheDocument();
+    expect(twin.getByText('Drifting: money lost and conjured')).toBeInTheDocument();
   });
 });

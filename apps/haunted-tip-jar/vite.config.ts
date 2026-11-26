@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { preloadScript } from './preloadScript';
+
+/** Must equal LOCK_NAME in src/boot.ts (checked by tests/unit/preloadScript.test.ts). */
+export const DB_LOCK = 'haunted-tip-jar-db';
 
 const shim = (name: string) => fileURLToPath(new URL(`./src/shims/${name}`, import.meta.url));
 
@@ -9,8 +13,12 @@ const shim = (name: string) => fileURLToPath(new URL(`./src/shims/${name}`, impo
  * downloaded, parsed and started. Preloading them from index.html starts the
  * downloads together with the app's code. `as="fetch"` with `crossorigin`
  * matches PGlite's plain `fetch(url)`, so the preloaded response is reused.
- * A small inline script adds the links, so the OBS overlay (`#/overlay`),
- * which never opens a database, does not download 15 MB it will not use.
+ * A small inline script adds the links, and only in a tab that will open the
+ * jar's database: not on the OBS overlay (`#/overlay`) or the poltergeist
+ * page (`#/poltergeist`), which do not open it at load, and not in a second
+ * tab while another tab holds the database lock (`LOCK_NAME` in src/boot.ts).
+ * Those tabs would never use the files, and Chromium warns about every unused
+ * preload (review fix apps 9).
  */
 function preloadDatabase(): Plugin {
   return {
@@ -23,7 +31,7 @@ function preloadDatabase(): Plugin {
           .filter((f) => /^assets\/(pglite|initdb)-[\w-]+\.(wasm|data)$/.test(f))
           .sort();
         if (files.length !== 3) throw new Error(`expected PGlite's three files in the bundle, found: ${files.join(', ') || 'none'}`);
-        const script = `if (!/^#\\/?overlay/.test(location.hash)) for (const f of ${JSON.stringify(files)}) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = './' + f; document.head.appendChild(l); }`;
+        const script = preloadScript(files, { lock: DB_LOCK, skipHash: '^#\\/?(?:overlay|poltergeist)' });
         return [{ tag: 'script', children: script, injectTo: 'head' as const }];
       },
     },

@@ -2,34 +2,31 @@ import type { CSSProperties } from 'react';
 import { formatUsdcExact, formatUsdcHeadline } from '../money';
 
 export interface DriftMeterProps {
-  /** Expected minus reported, in base units: positive is lost money, negative is conjured money. */
-  drift: bigint;
+  /** Money lost (should be somewhere and is not), in base units. */
+  lost: bigint;
+  /** Money conjured (appeared from nowhere), in base units. */
+  conjured: bigint;
   label: string;
-  /**
-   * Money lost and conjured across accounts. When both are given and the
-   * total nets to zero, the meter still reads as drifting.
-   */
-  lost?: bigint;
-  conjured?: bigint;
 }
 
 /**
- * A needle gauge for drift. The needle's angle grows with the number of
- * digits in the drift, so it never turns a bigint into a float. The value and
- * the verdict are always in text (Requirement 12.3).
+ * A needle gauge for drift. The value shown is the gross drift, lost +
+ * conjured, so a double payout (pot short by what a member has too much) can
+ * never read as zero. The needle's angle grows with the number of digits, so it
+ * never turns a bigint into a float; it leans right for net lost money and
+ * left for net conjured money. The value and the verdict are always in text
+ * (Requirement 12.3).
  */
-export function DriftMeter({ drift, label, lost = 0n, conjured = 0n }: DriftMeterProps) {
-  const netting = drift === 0n && (lost > 0n || conjured > 0n);
-  const still = drift === 0n && !netting;
-  const abs = drift < 0n ? -drift : drift;
-  const size = netting ? lost + conjured : abs;
-  const digits = still ? 0 : size.toString().length;
-  const angle = still ? 0 : Math.min(80, 18 + digits * 6) * (drift < 0n ? -1 : 1);
+export function DriftMeter({ lost, conjured, label }: DriftMeterProps) {
+  const gross = lost + conjured;
+  const still = gross === 0n;
+  const digits = still ? 0 : gross.toString().length;
+  const angle = still ? 0 : Math.min(80, 18 + digits * 6) * (conjured > lost ? -1 : 1);
   const verdict = still
     ? 'No drift: every cent is where it should be'
-    : netting
-      ? 'Drifting: money lost and conjured, netting to zero'
-      : drift > 0n
+    : lost > 0n && conjured > 0n
+      ? 'Drifting: money lost and conjured'
+      : lost > 0n
         ? 'Drifting: money lost'
         : 'Drifting: money conjured';
   return (
@@ -42,8 +39,8 @@ export function DriftMeter({ drift, label, lost = 0n, conjured = 0n }: DriftMete
       </svg>
       <figcaption>
         <span className="meter__label">{label} drift</span>
-        <strong className="meter__value" data-testid={`drift-${label.toLowerCase().replace(/\W+/g, '-')}`} title={`Exactly ${formatUsdcExact(drift)}`}>
-          {formatUsdcHeadline(drift)}
+        <strong className="meter__value" data-testid={`drift-${label.toLowerCase().replace(/\W+/g, '-')}`} title={`Exactly ${formatUsdcExact(gross)}`}>
+          {formatUsdcHeadline(gross)}
         </strong>
         <span className="meter__verdict">
           <span aria-hidden="true">{still ? '✓ ' : '✗ '}</span>

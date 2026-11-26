@@ -18,7 +18,7 @@ export function report(target: 'ossuary' | 'twin'): PoltergeistReport {
   const twin = target === 'twin';
   return {
     schema: 'ossuary/poltergeist-report',
-    version: 1,
+    version: 2,
     generator: 1,
     seed: 7,
     size: 200,
@@ -32,7 +32,7 @@ export function report(target: 'ossuary' | 'twin'): PoltergeistReport {
       { id: 'duplicate-delivery', name: 'Duplicate delivery', ghosts: 1, deliveries: 2, blocked: 1, drifted: 0, drift: zero },
     ] as PoltergeistReport['faults'],
     honest: { units: 0, deliveries: 0, drift: zero },
-    drift: { ...(twin ? drift(32_687_968n, -32_687_968n) : zero), conjured: twin ? '32687968' : '0', lost: twin ? '32687968' : '0', doubleCreditedMembers: twin ? 1 : 0 },
+    drift: { ...(twin ? drift(32_687_968n, -32_687_968n) : zero), gross: twin ? '65375936' : '0', conjured: twin ? '32687968' : '0', lost: twin ? '32687968' : '0', doubleCreditedMembers: twin ? 1 : 0 },
     settleDrift: zero,
     fractionalBalances: [],
     blocked: [

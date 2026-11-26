@@ -49,13 +49,25 @@ export function App({ runtime }: { runtime: Runtime }) {
 
   const announce = (text: string, tone: Notice['tone'] = 'ok') => setNotice({ text, tone });
 
+  // The circle the user has chosen, read when an action finishes (not the one selected when it started), and a
+  // counter so a slower, older load can never overwrite a newer one (review fix apps 8).
+  const selectedRef = useRef<string | null>(null);
+  const loadSeq = useRef(0);
   const load = useCallback(async (s: Session, prefer?: string | null) => {
+    const seq = ++loadSeq.current;
+    if (prefer !== undefined) selectedRef.current = prefer;
     const list = await s.service.listCircles();
-    const id = prefer && list.some((c) => c.circleId === prefer) ? prefer : (list[0]?.circleId ?? null);
+    const want = selectedRef.current;
+    const id = want && list.some((c) => c.circleId === want) ? want : (list[0]?.circleId ?? null);
+    const next = id === null ? null : await s.service.view(id);
+    if (seq !== loadSeq.current) return;
+    selectedRef.current = id;
     setCircles(list);
     setSelected(id);
-    setView(id === null ? null : await s.service.view(id));
+    setView(next);
   }, []);
+  /** Reloads whatever circle is selected now. */
+  const reload = useCallback((s: Session) => load(s), [load]);
 
   const adopt = useCallback(
     async (s: Session, prefer?: string | null) => {
@@ -99,7 +111,7 @@ export function App({ runtime }: { runtime: Runtime }) {
         next.delete(key);
         return next;
       });
-      await load(s, selected).catch((e: unknown) => announce(errorText(e), 'error'));
+      await reload(s).catch((e: unknown) => announce(errorText(e), 'error'));
     }
   };
 
@@ -178,7 +190,7 @@ export function App({ runtime }: { runtime: Runtime }) {
         setSeance({ running: false, phase: null, result: null, error: message });
         announce(`The séance failed: ${message}`, 'error');
       })
-      .finally(() => void load(s, selected).catch(() => undefined));
+      .finally(() => void reload(s).catch(() => undefined));
   };
 
   // Focus returns to Reset after the render that re-enables it (Requirement 12.6).

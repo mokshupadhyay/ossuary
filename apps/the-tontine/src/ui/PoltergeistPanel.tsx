@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { PoltergeistReport } from '@ossuary/core/poltergeist';
 import { formatUsdc, formatUsdcExact, formatUsdcHeadline } from '../money';
 import { DEFAULT_SEED, MAX_SEED, STORM_SIZES, type SeancePhase, type SeanceResult, type StormSize } from '../tontine/seance';
-import { describeDrift, lostAndConjured } from '../tontine/stormView';
+import { describeDrift, grossOf, headlineDetail, lostAndConjured } from '../tontine/stormView';
 import { DriftMeter } from './DriftMeter';
 import { StormStage } from './StormStage';
 import { useReducedMotion } from './useReducedMotion';
@@ -27,15 +27,25 @@ function Headline({ amount }: { amount: bigint }) {
   return <strong title={`Exactly ${formatUsdcExact(amount)}`}>{formatUsdcHeadline(amount)}</strong>;
 }
 
+/** Gross drift (lost + conjured) to the cent, then lost, conjured and the signed net when there is any drift. */
+function SideHeadline({ report }: { report: PoltergeistReport }) {
+  const gross = grossOf(lostAndConjured(report.drift));
+  return (
+    <>
+      <Headline amount={gross} />
+      {gross !== 0n && <> ({headlineDetail(report.drift)})</>}
+    </>
+  );
+}
+
 function Side({ title, report, story }: { title: string; report: PoltergeistReport; story: string }) {
-  const total = BigInt(report.drift.total);
   const overall = lostAndConjured(report.drift);
   const isTwin = report.target === 'twin';
   return (
     <article className={`side side--${report.target}`} aria-labelledby={`side-${report.target}`}>
       <h3 id={`side-${report.target}`}>{title}</h3>
       <p className="muted">{story}</p>
-      <DriftMeter drift={total} label={title} lost={overall.lost} conjured={overall.conjured} />
+      <DriftMeter label={title} lost={overall.lost} conjured={overall.conjured} />
       <dl className="side__facts">
         <div>
           <dt>Money conjured</dt>
@@ -209,9 +219,8 @@ export function PoltergeistPanel({ running, phase, result, error, disabled, onSu
         <div className="seance__result" data-testid="seance-result">
           {/* The headline, to the cent; exact amounts are in the title and the rows below. The storm stage's status is the one announcement. */}
           <p className="seance__summary" data-testid="seance-summary">
-            Seed {result.seed}, {result.size.toLocaleString('en-US')} events. Ossuary drift{' '}
-            <Headline amount={BigInt(result.ossuary.drift.total)} />. Vibe Pay drift <Headline amount={BigInt(result.twin.drift.total)} /> (
-            {describeDrift(lostAndConjured(result.twin.drift), { headline: true })}).
+            Seed {result.seed}, {result.size.toLocaleString('en-US')} events. Ossuary drift <SideHeadline report={result.ossuary} />. Vibe
+            Pay drift <SideHeadline report={result.twin} />.
           </p>
           <div className="split">
             <Side

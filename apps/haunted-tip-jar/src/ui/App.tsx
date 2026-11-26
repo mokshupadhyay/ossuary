@@ -103,7 +103,7 @@ export function App({ boot, bus, poltergeist, intervalMs }: AppProps) {
     );
   } else if (jar) {
     const reset = async () => setJar(await state.reset());
-    body = route === 'coffin' ? <Coffin jar={jar} intervalMs={intervalMs} /> : <JarView jar={jar} bus={bus} onReset={reset} intervalMs={intervalMs} />;
+    body = route === 'coffin' ? <Coffin jar={jar} intervalMs={intervalMs} /> : <JarView key={jar.jarId} jar={jar} bus={bus} onReset={reset} intervalMs={intervalMs} />;
   }
 
   return (

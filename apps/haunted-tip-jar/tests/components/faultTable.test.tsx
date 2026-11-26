@@ -35,7 +35,7 @@ function report(target: 'ossuary' | 'twin', ghosts: { faultId: FaultId; drift: A
   const drifted = ghosts.filter((g) => Object.values(g.drift).some((v) => v !== 0n));
   return {
     schema: 'ossuary/poltergeist-report',
-    version: 1,
+    version: 2,
     generator: 1,
     seed: 7,
     size: 30,
@@ -50,7 +50,7 @@ function report(target: 'ossuary' | 'twin', ghosts: { faultId: FaultId; drift: A
       return { id: f.id, name: f.name, ghosts: mine.length, deliveries: mine.length * 2, blocked: mine.length - bad, drifted: bad, drift: json(add(mine.map((g) => g.drift))) };
     }),
     honest: { units: 0, deliveries: 0, drift: json({}) },
-    drift: { ...json({}), total: final.total.toString(), conjured: final.conjured.toString(), lost: final.lost.toString(), doubleCreditedMembers: 2 },
+    drift: { ...json({}), total: final.total.toString(), gross: (final.lost + final.conjured).toString(), conjured: final.conjured.toString(), lost: final.lost.toString(), doubleCreditedMembers: 2 },
     settleDrift: json({}),
     fractionalBalances: [],
     blocked: ghosts
@@ -119,12 +119,13 @@ describe('FaultTable', () => {
     expect(cell('Duplicate delivery', 'Vibe Pay conjured')).toBe('0.000000');
   });
 
-  it('the meters keep the per-account totals from the report', () => {
+  it('the meters keep the per-account totals from the report; the headline is gross (lost + conjured)', () => {
     render(<DriftMeter title="Vibe Pay (twin)" report={duel.twin} />);
-    expect(screen.getByTestId('drift-twin')).toHaveTextContent(/^1\.50$/);
-    expect(screen.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 1.500000 USDC');
+    expect(screen.getByTestId('drift-twin')).toHaveTextContent(/^2,050\.01$/);
+    expect(screen.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 2050.009640 USDC');
     const meter = screen.getByTestId('meter-twin');
     expect(within(meter).getByText('Conjured').nextElementSibling).toHaveTextContent('1024.254820');
     expect(within(meter).getByText('Lost').nextElementSibling).toHaveTextContent('1025.754820');
+    expect(within(meter).getByText('Net').nextElementSibling).toHaveTextContent('1.500000');
   });
 });

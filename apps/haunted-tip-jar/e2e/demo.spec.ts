@@ -35,11 +35,11 @@ test('demo path', async ({ page, context }) => {
   await expect(ghost).toHaveAttribute('data-faded', 'false');
   await expect(page.getByTestId('ghost').filter({ hasText: 'Playwright Phantom' })).toHaveCount(1);
 
-  // 3. Refund it in full (empty amount = what is left); a chargeback after that is rejected.
+  // 3. Refund it in full (empty amount = what is left); a chargeback after that is rejected: nothing is left.
   await row.getByRole('button', { name: 'Refund Playwright Phantom' }).click();
   await expect(row.getByText('Reversed')).toBeVisible();
   await row.getByRole('button', { name: "Chargeback Playwright Phantom's tip" }).click();
-  await expect(row.getByTestId('tip-note')).toHaveText(/Rejected: more than this tip received/);
+  await expect(row.getByTestId('tip-note')).toHaveText(/^⛔ Rejected: 6\.66 USDC is more than the 0 USDC left on this tip$/);
   await expect(page.getByTestId('goal-text')).toHaveText('31.25 of 100 USDC');
 
   // 4. The ghost fades on the overlay.
@@ -65,10 +65,10 @@ test('demo path', async ({ page, context }) => {
   await expect(page.getByTestId('storm-ossuary-drifted')).toHaveText('0');
   await expect(page.getByTestId('drift-ossuary')).toHaveText('0.00', { timeout: 90_000 });
   await expect(page.getByTestId('drift-ossuary')).toHaveAttribute('title', 'Exactly 0.000000 USDC');
-  await expect(page.getByTestId('drift-twin')).toHaveText('5,871.28');
-  await expect(page.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 5871.276351 USDC');
+  await expect(page.getByTestId('drift-twin')).toHaveText('11,434.22');
+  await expect(page.getByTestId('drift-twin')).toHaveAttribute('title', 'Exactly 11434.217255 USDC');
   // One sentence, in the one live region for the result.
-  await expect(page.getByTestId('storm-status')).toHaveText('Storm finished: drift 0.00 USDC on Ossuary, 5,871.28 USDC on Vibe Pay (seed 7, 200 events).');
+  await expect(page.getByTestId('storm-status')).toHaveText('Storm finished: drift 0.00 USDC on Ossuary, 11,434.22 USDC on Vibe Pay (seed 7, 200 events).');
   await expect(page.locator('[aria-live]').filter({ hasText: 'Storm finished' })).toHaveCount(1);
   // The lanes rest with a faint graveyard and the meters' counts.
   await expect(page.getByTestId('rest-ossuary')).toContainText('73 buried · 0 got through');

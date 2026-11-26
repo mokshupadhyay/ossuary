@@ -9,7 +9,9 @@ export default defineConfig({
     include: ['tests/**/*.test.{ts,tsx}', 'tests/**/*.property.ts'],
     environment: 'node',
     setupFiles: ['tests/setup.ts'],
-    testTimeout: 60_000,
-    hookTimeout: 60_000,
+    // A busy machine is slower, never red (review fix apps 7): these only stop a hung test.
+    // Testing Library waits are set to 60 s in tests/setup.ts; tests/unit/timeouts.test.ts checks both.
+    testTimeout: 600_000,
+    hookTimeout: 300_000,
   },
 });

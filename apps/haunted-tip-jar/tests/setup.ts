@@ -1,5 +1,9 @@
+import { configure } from '@testing-library/react';
 import { vi } from 'vitest';
 import '../src/polyfills';
+
+// findBy*/waitFor wait up to 60 s, so a loaded machine is slower but not red (review fix apps 7).
+configure({ asyncUtilTimeout: 60_000 });
 
 /*
  * Under jsdom, `import.meta.url` for workspace sources is not a `file:` URL,

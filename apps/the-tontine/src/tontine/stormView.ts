@@ -39,6 +39,17 @@ export function describeDrift({ lost, conjured }: LostAndConjured, options: { he
   return parts.length === 0 ? 'no money moved' : parts.join(', ');
 }
 
+/** The headline drift: lost + conjured. Unlike the signed net, a double payout never cancels out of it. */
+export function grossOf({ lost, conjured }: LostAndConjured): bigint {
+  return lost + conjured;
+}
+
+/** "lost 8,652.75 USDC + conjured 2,781.47 USDC; net 5,871.28 USDC", to the cent, for beside a gross headline. */
+export function headlineDetail(drift: DriftJson): string {
+  const { lost, conjured } = lostAndConjured(drift);
+  return `lost ${formatUsdcHeadline(lost)} + conjured ${formatUsdcHeadline(conjured)}; net ${formatUsdcHeadline(BigInt(drift.total))}`;
+}
+
 export interface ReplayGhost {
   ghostId: string;
   drifted: boolean;
@@ -60,13 +71,14 @@ export function percentOf(part: bigint, whole: bigint): number {
 
 /**
  * The one live-region sentence when a storm ends, with headline amounts (to
- * the cent). The exact amounts are in the result's detail rows.
+ * the cent). The headline is the gross drift (lost + conjured), with the net
+ * beside it. The exact amounts are in the result's detail rows.
  */
 export function finishedText(ossuary: PoltergeistReport, twin: PoltergeistReport): string {
   const side = (r: PoltergeistReport) => {
-    const total = formatUsdcHeadline(BigInt(r.drift.total));
-    const { lost, conjured } = lostAndConjured(r.drift);
-    return lost === 0n && conjured === 0n ? total : `${total} (${describeDrift({ lost, conjured }, { headline: true })})`;
+    const gross = grossOf(lostAndConjured(r.drift));
+    const headline = formatUsdcHeadline(gross);
+    return gross === 0n ? headline : `${headline} (${headlineDetail(r.drift)})`;
   };
   return `Storm finished: drift ${side(ossuary)} on Ossuary, ${side(twin)} on Vibe Pay.`;
 }

@@ -74,7 +74,7 @@ export interface BrowserRuntimeOptions {
   createClient?: (dataDir: string) => PGlite;
 }
 
-const LOCK_NAME = 'the-tontine-ledger';
+export const LOCK_NAME = 'the-tontine-ledger';
 
 /** Holds the Web Lock until `release` is called. Resolves to null when another tab holds it. */
 function acquire(locks: LockManager, name: string): Promise<(() => void) | null> {

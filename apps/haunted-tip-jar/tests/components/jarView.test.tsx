@@ -8,10 +8,9 @@ import { createJar, type TipJar } from '../../src/jar';
 import { createOverlayBus, type OverlayBus } from '../../src/overlayBus';
 import { Announcer } from '../../src/ui/Announcer';
 import { JarView } from '../../src/ui/JarView';
-import { REJECTED_TEXT } from '../../src/ui/TipRow';
 import { newClock } from '../helpers';
 
-const WAIT = { timeout: 8000 };
+const WAIT = { timeout: 60_000 };
 
 let app: AppDb;
 let db: Db;
@@ -77,7 +76,7 @@ describe('JarView: sending tips', () => {
 });
 
 describe('JarView: refunds and chargebacks', () => {
-  it('partial refund, then an over-cap chargeback is rejected with text, then the rest fades the ghost', async () => {
+  it('partial refund, then an over-cap refund is rejected with text, then the rest fades the ghost', async () => {
     const jar = await mount({
       before: async (j) => {
         const t = await j.sendTip(globalThis.crypto.randomUUID(), { viewer: 'Myrtle', amount: 10_000_000n, message: 'mic' });
@@ -92,12 +91,17 @@ describe('JarView: refunds and chargebacks', () => {
     await waitFor(() => expect(within(row).getByTestId('tip-note')).toHaveTextContent('Refunded 4 USDC'), WAIT);
     await waitFor(() => expect(within(row).getByText('Partly reversed')).toBeInTheDocument(), WAIT);
 
-    await user.click(within(row).getByRole('button', { name: "Chargeback Myrtle's tip" }));
-    await waitFor(() => expect(within(row).getByTestId('tip-note')).toHaveTextContent(REJECTED_TEXT), WAIT);
+    await user.type(within(row).getByLabelText(/Refund amount for Myrtle/), '6.5');
+    await user.click(within(row).getByRole('button', { name: 'Refund Myrtle' }));
+    await waitFor(
+      () => expect(within(row).getByTestId('tip-note')).toHaveTextContent('Rejected: 6.5 USDC is more than the 6 USDC left on this tip'),
+      WAIT,
+    );
     await waitFor(() => expect(within(row).getByText(/1 reversal rejected by the refund cap/)).toBeInTheDocument(), WAIT);
     expect((await jar.coffin()).held).toBe(6_000_000n);
 
     // Empty amount refunds what is left.
+    await user.clear(within(row).getByLabelText(/Refund amount for Myrtle/));
     await user.click(within(row).getByRole('button', { name: 'Refund Myrtle' }));
     await waitFor(() => expect(within(row).getByText('Reversed')).toBeInTheDocument(), WAIT);
     const coffin = await jar.coffin();

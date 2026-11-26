@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import type { PoltergeistReport } from '@ossuary/core/poltergeist';
 import { formatUsdc, formatUsdcHeadline } from '../money';
 import {
@@ -10,11 +10,11 @@ import {
   MIN_SIZE,
   moneyByFault,
   replayGhosts,
-  runDuel,
   type Duel,
   type Phase,
   type ReplayGhost,
 } from '../poltergeist';
+import { stormRun, type StormRun } from '../stormRun';
 
 const PHASE_TEXT: Record<Phase, string> = {
   storm: 'Brewing the storm…',
@@ -31,17 +31,25 @@ const CROSSING_MS = 1400;
 const MAX_SPRITES = 14;
 const SPRITE_ROWS = 4;
 
-const abs = (x: bigint) => (x < 0n ? -x : x);
+/**
+ * The headline drift: lost + conjured. The signed net (`drift.total`) cancels a
+ * double payout (pot short by what a member has too much), so it is only shown
+ * beside this, never instead of it.
+ */
+export const grossDrift = (r: PoltergeistReport): bigint => BigInt(r.drift.lost) + BigInt(r.drift.conjured);
 /** Meter fill on a log-ish scale by digit count: purely visual, derived from a string length. */
 const meterDigits = (r: PoltergeistReport) => {
-  const size = abs(BigInt(r.drift.conjured)) + abs(BigInt(r.drift.lost));
-  return size === 0n && BigInt(r.drift.total) === 0n ? 0 : size.toString().length;
+  const size = grossDrift(r);
+  return size === 0n ? 0 : size.toString().length;
 };
 const METER_MAX = 13;
 
-/** The one live-region sentence when a storm ends. Headline amounts (to the cent); the exact ones are in the meters' titles and rows. */
+/**
+ * The one live-region sentence when a storm ends. Headline amounts are the gross drift, to the cent;
+ * the exact ones, and lost, conjured and net, are in the meters.
+ */
 export function finishedText(duel: Duel): string {
-  return `Storm finished: drift ${formatUsdcHeadline(BigInt(duel.ossuary.drift.total))} USDC on Ossuary, ${formatUsdcHeadline(BigInt(duel.twin.drift.total))} USDC on Vibe Pay (seed ${duel.seed}, ${duel.size} events).`;
+  return `Storm finished: drift ${formatUsdcHeadline(grossDrift(duel.ossuary))} USDC on Ossuary, ${formatUsdcHeadline(grossDrift(duel.twin))} USDC on Vibe Pay (seed ${duel.seed}, ${duel.size} events).`;
 }
 
 /** Follows `prefers-reduced-motion`, live. Without `matchMedia` (jsdom) it reports false. */
@@ -153,10 +161,11 @@ function StormCard({
 }
 
 export function DriftMeter({ title, report }: { title: string; report: PoltergeistReport }) {
-  const total = BigInt(report.drift.total);
+  const net = BigInt(report.drift.total);
   const conjured = BigInt(report.drift.conjured);
   const lost = BigInt(report.drift.lost);
-  const zero = total === 0n && conjured === 0n && lost === 0n;
+  const gross = grossDrift(report);
+  const zero = gross === 0n && net === 0n;
   const blocked = report.faults.reduce((n, f) => n + f.blocked, 0);
   const drifted = report.faults.reduce((n, f) => n + f.drifted, 0);
   const id = `meter-${report.target}`;
@@ -167,8 +176,8 @@ export function DriftMeter({ title, report }: { title: string; report: Poltergei
       <p className="drift-value">
         <span aria-hidden="true">{zero ? '🪦✅ ' : '💸❌ '}</span>
         Drift{' '}
-        <strong data-testid={`drift-${report.target}`} title={`Exactly ${formatUsdc(total)} USDC`}>
-          {formatUsdcHeadline(total)}
+        <strong data-testid={`drift-${report.target}`} title={`Exactly ${formatUsdc(gross)} USDC`}>
+          {formatUsdcHeadline(gross)}
         </strong>{' '}
         USDC
       </p>
@@ -181,6 +190,10 @@ export function DriftMeter({ title, report }: { title: string; report: Poltergei
         <div>
           <dt>Lost</dt>
           <dd>{formatUsdc(lost)}</dd>
+        </div>
+        <div>
+          <dt>Net</dt>
+          <dd>{formatUsdc(net)}</dd>
         </div>
         <div>
           <dt>Ghosts blocked</dt>
@@ -252,23 +265,37 @@ export function PoltergeistPanel({
   initialSize = DEFAULT_SIZE,
   minSize = MIN_SIZE,
   replayMs = REPLAY_MS,
+  store = stormRun,
 }: {
   initialSize?: number;
   minSize?: number;
   /** Length of the replay animation; 0 skips it. Reduced motion always skips it. */
   replayMs?: number;
+  /** Where the run lives. It outlives this component, so leaving the page does not orphan a storm. */
+  store?: StormRun;
 }) {
   const reduced = useReducedMotion();
-  const [seed, setSeed] = useState(String(DEFAULT_SEED));
-  const [size, setSize] = useState(String(initialSize));
-  const [phase, setPhase] = useState<Phase | null>(null);
-  const [duel, setDuel] = useState<Duel | null>(null);
-  const [ghosts, setGhosts] = useState<ReplayGhost[]>([]);
+  const run = useSyncExternalStore(store.subscribe, store.get);
+  const { phase, duel } = run;
+  const [seed, setSeed] = useState(String(run.seed ?? DEFAULT_SEED));
+  const [size, setSize] = useState(String(run.size ?? initialSize));
+  // A result that finished while this panel was not mounted is shown at once, without the replay.
+  const [replayFor, setReplayFor] = useState(run.finished);
+  const ghosts = useMemo(() => (duel ? replayGhosts(duel) : []), [duel]);
   /** Ghosts revealed by the replay so far; equal to ghosts.length when it is over. */
-  const [shown, setShown] = useState(0);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const finishedFor = useRef<Duel | null>(null);
+  const [shown, setShown] = useState(Number.MAX_SAFE_INTEGER);
+  const [status, setStatus] = useState(() => (phase ? PHASE_TEXT[phase] : duel ? finishedText(duel) : ''));
+  const [inputError, setInputError] = useState<string | null>(null);
+  const error = inputError ?? run.error;
+  const finishedFor = useRef<Duel | null>(duel);
+
+  // A run that finishes while this panel is open is replayed from the first ghost.
+  if (run.finished !== replayFor) {
+    setReplayFor(run.finished);
+    setShown(0);
+    if (duel && ghosts.length > 0 && !reduced && replayMs > 0) setStatus(REPLAY_TEXT);
+    if (!duel) setStatus('');
+  }
 
   const replaying = duel !== null && shown < ghosts.length;
   const busy = phase !== null || replaying;
@@ -287,6 +314,11 @@ export function PoltergeistPanel({
     return () => clearTimeout(t);
   }, [replaying, shown, ghosts.length, reduced, replayMs, stride]);
 
+  // Phase text while running.
+  useEffect(() => {
+    if (phase) setStatus(PHASE_TEXT[phase]);
+  }, [phase]);
+
   // Announce once, when the meters show their final numbers.
   useEffect(() => {
     if (duel && !replaying && finishedFor.current !== duel) {
@@ -295,33 +327,15 @@ export function PoltergeistPanel({
     }
   }, [duel, replaying]);
 
-  async function summonIt(e: FormEvent) {
+  function summonIt(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     const s = checkSeed(seed);
     const n = checkSize(size, minSize);
-    if (typeof s === 'string') return setError(s);
-    if (typeof n === 'string') return setError(n);
-    setError(null);
-    setDuel(null);
-    setGhosts([]);
-    setShown(0);
-    try {
-      const d = await runDuel(s, n, (p) => {
-        setPhase(p);
-        setStatus(PHASE_TEXT[p]);
-      });
-      const g = replayGhosts(d);
-      setGhosts(g);
-      setShown(0);
-      setDuel(d);
-      if (g.length > 0 && !reduced && replayMs > 0) setStatus(REPLAY_TEXT);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setStatus('');
-    } finally {
-      setPhase(null);
-    }
+    if (typeof s === 'string') return setInputError(s);
+    if (typeof n === 'string') return setInputError(n);
+    setInputError(null);
+    void store.start(s, n);
   }
 
   const running = phase !== null;
