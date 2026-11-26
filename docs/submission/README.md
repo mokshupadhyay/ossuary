@@ -17,9 +17,9 @@ video alone and are not required to watch past 3 minutes.
 | About the project: Inspiration, What it does, How we built it, Challenges, Accomplishments, What we learned, What's next | `devpost-description.md`, matching sections | Draft. "Inspiration" and "What we learned" need your own words (`TODO(author)`) |
 | Built with | `devpost-description.md`, "Built with" | Draft |
 | Thumbnail image | `docs/img/tontine-storm-desktop.png` or `docs/img/tontine-circle-desktop.png` | `TODO(author)`: check the form's required size and crop if needed |
-| Image gallery | `docs/img/*.png` (8 screenshots, 1440x900 and 390x844) and `docs/img/storm-tontine.gif` | Ready |
+| Image gallery | `docs/img/*.png` (8 screenshots taken in 1440x900 and 390x844 windows; the circle and jar shots are exactly that size, the storm shots are taller full-page or cropped captures) and `docs/img/storm-tontine.gif` | Ready |
 | Video demo link (YouTube, public) | Record from `video-script.md` | `TODO(author)`: record, upload as Public, paste the link here and in `README.md` (the "Demo video: _todo_" line) |
-| "Try it out" links | https://ossuary-the-tontine.vercel.app, https://ossuary-haunted-tip-jar.vercel.app | Ready (both checked on 2026-11-22: seed 7, 200 events gives 0 and 5,871.276351 USDC) |
+| "Try it out" links | https://ossuary-the-tontine.vercel.app, https://ossuary-haunted-tip-jar.vercel.app | Ready, but redeploy first. On 2026-11-27 both live apps still ran commit `83cd4bd`: seed 7, 200 events gives 0.00 and a headline of 5,871.28 USDC (the signed net). The current `main` leads with the gross 11,434.22 USDC, as do `README.md` and `video-script.md` |
 | Code repository URL | https://github.com/mokshupadhyay/ossuary | `TODO(author)`: make sure the repo is public. `LICENSE` (MIT) and `.kiro/` are tracked (`git ls-files .kiro \| wc -l` → 35 on 2026-11-22) |
 | How Kiro was used | `docs/KIRO_USAGE.md`, summarised in `devpost-description.md`, "How we built it with Kiro" | Ready |
 | Blog post (if the form asks for one) | `blog-post.md`, posted on dev.to | `TODO(author)`: post it, then paste the URL |
@@ -29,7 +29,7 @@ video alone and are not required to watch past 3 minutes.
 ## Before you press Submit
 
 - [ ] Commit and push the current working tree, and let `ci.yml` run on it (`gh run list --repo mokshupadhyay/ossuary --limit 5`).
-      The last green run is on `6b39848`; the README says later changes have not been through CI.
+      The last green run is on `83cd4bd`; the five local commits after it have not been pushed or through CI.
 - [ ] Both live apps redeployed from that commit and showing the numbers above.
 - [ ] Video: Public, under 3:00, no music, no third-party logos (checklist in `video-script.md`).
 - [ ] README "Demo video" line filled in.

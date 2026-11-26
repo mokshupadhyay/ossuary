@@ -10,7 +10,7 @@ posting; these are starting points. `TODO(author): pick one, edit it, add the De
 
 I asked Kiro CLI for a payments backend from one paragraph, in an empty folder, no rules. 185 lines, it worked. Then I built the same thing spec-first with steering, and threw one seeded fault storm at both.
 
-Seed 7, 2,000 events: the quick one is off by 55,504 USDC. The spec'd one, 0.
+Seed 7, 2,000 events: the quick one has 120,581 USDC in the wrong place. The spec'd one, 0.
 
 Having the bad version to compare against changed how I write tests.
 
@@ -18,7 +18,8 @@ github.com/mokshupadhyay/ossuary
 ```
 
 Facts behind it: `packages/twin/PRODUCED.md` (the run, the prompt, 185 lines); `pnpm poltergeist --seed 7 --events 2000 --target twin`
-prints `Drift: 55504.318662 USDC`, and `--target ossuary` prints `Drift: 0.000000 USDC`. USDC here is testnet-only.
+prints `Drift: 120581.698802 USDC (lost 88043.008732 + conjured 32538.690070; net 55504.318662)`, and `--target ossuary` prints
+`Drift: 0.000000 USDC (lost 0.000000 + conjured 0.000000; net 0.000000)`. USDC here is testnet-only.
 
 ## Variant B (rules written once, used three ways)
 
@@ -38,5 +39,5 @@ each steering bullet; `.kiro/agents/money-auditor.json` loads the steering and e
 
 ## Length check
 
-Variant A is 485 characters and variant B is 451, link included (counted with `awk` over the code blocks).
+Variant A is 499 characters and variant B is 451, link and line breaks included (counted with `awk` over the code blocks, 2026-11-27).
 `TODO(author): check the character limit of the platform you post to, and trim if needed.`

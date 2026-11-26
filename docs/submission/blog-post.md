@@ -48,6 +48,8 @@ Net: 0. Money in the wrong place: 4,974.664258 USDC.
 
 The total tells the same story. Vibe Pay's net drift for the whole storm is 5,871.276351 USDC, but it lost 8,652.746803
 and conjured 2,781.470452. Four members were paid twice. Ossuary shows 0.00 in every column.
+A later change made that sum the headline: the report gained a `gross` figure (lost plus conjured), and both apps now
+lead with Vibe Pay drift 11,434.22 USDC, with the net shown beside it.
 
 ## Making sure the fix is tested
 
@@ -76,7 +78,7 @@ Both apps run Postgres in the browser tab, with no server:
 [The Tontine](https://ossuary-the-tontine.vercel.app) and [Haunted Tip Jar](https://ossuary-haunted-tip-jar.vercel.app).
 Click **Summon the Poltergeist** with seed 7 and 200 events, and look for the Concurrent double-tap row.
 
-From a clone: `pnpm install`, then `pnpm poltergeist --seed 7 --events 2000 --target twin` (drift 55,504.318662 USDC)
-and `--target ossuary` (0.000000).
+From a clone: `pnpm install`, then `pnpm poltergeist --seed 7 --events 2000 --target twin` (drift 120,581.698802 USDC
+gross: 88,043.008732 lost plus 32,538.690070 conjured, net 55,504.318662) and `--target ossuary` (0.000000).
 
 `TODO(author): one closing sentence in your own voice, and the dev.to cover image (docs/img/tontine-storm-desktop.png works).`

@@ -31,7 +31,7 @@ Ossuary is a skeleton template for money code. It has three parts:
 
 - **`packages/core`, the skeleton**: a double-entry ledger where a balance is always a sum of entries, idempotency keys
   claimed in the same transaction as the ledger write, signed webhooks with a replay window and inbox dedupe, and a
-  transactional outbox. 1,820 lines of TypeScript plus 94 lines of SQL migrations (commands in the README's
+  transactional outbox. 1,940 lines of TypeScript plus 100 lines of SQL migrations (commands in the README's
   "How lean is the skeleton" table).
 - **The poltergeist**, a seeded fault storm and drift meter in the same package. It generates duplicate deliveries,
   replayed timestamps, out-of-order events, refunds before captures, concurrent double-taps, crashes between steps,
@@ -49,8 +49,9 @@ Two different apps are built on the same skeleton, to show it is reusable:
 
 Both are static sites. Postgres runs in the browser tab (PGlite), so a judge can open the link and run the storm with
 nothing to install. With seed 7 and 200 events, both apps show **Ossuary drift 0.00 USDC** and **Vibe Pay drift
-5,871.276351 USDC** (Vibe Pay lost 8,652.746803 and conjured 2,781.470452; 4 members were paid twice). Checked on the
-live apps on 2026-11-22.
+11,434.22 USDC**: the gross figure, money lost (8,652.746803) plus money conjured (2,781.470452), with the signed net
+(5,871.276351) beside it; 4 members were paid twice. Checked on the local production builds on 2026-11-27. The live apps
+still run commit `83cd4bd`, which leads with the net 5,871.28 USDC, until `main` is pushed and Vercel redeploys.
 
 ### Potential impact
 
@@ -62,7 +63,7 @@ mistakes as code is written. The poltergeist turns "is our payment code safe?" i
 ### Innovation
 
 - **The drift meter shows the damage, as a number.** At seed 7 and 2,000 events the twin lets 526 of 728 ghosts through and drifts
-  55,504.318662 USDC, while Ossuary blocks all 728 (`pnpm poltergeist --seed 7 --events 2000 --target twin`, then `--target ossuary`).
+  120,581.698802 USDC gross (88,043.008732 lost plus 32,538.690070 conjured; net 55,504.318662), while Ossuary blocks all 728 (`pnpm poltergeist --seed 7 --events 2000 --target twin`, then `--target ossuary`).
 - **Every report names the fault that caused the drift.** Each ghost is mapped to a fault in a catalog, and the
   report replays one drifted ghost on its own as a counterexample (`Counterexample: isolated u0001 …` in the CLI output). A property test checks that every blocked ghost maps to a catalog fault.
 - **The rules go into the editor with the code.** The same rules live in steering, in the power's checker and in the
@@ -91,7 +92,7 @@ Details and the command behind each number: [`docs/KIRO_USAGE.md`](../KIRO_USAGE
   a webhook-handler check, and a "Summon the poltergeist" button.
 - **Custom agent** ([Custom agent](../KIRO_USAGE.md#custom-agent)): `money-auditor`, a read-only reviewer that ends with
   `VERDICT: PASS` or `VERDICT: FAIL`.
-- **MCP and the power** ([MCP](../KIRO_USAGE.md#mcp), [The Kiro power](../KIRO_USAGE.md#the-kiro-power)): 3 tools and 227 tests.
+- **MCP and the power** ([MCP](../KIRO_USAGE.md#mcp), [The Kiro power](../KIRO_USAGE.md#the-kiro-power)): 3 tools and 285 tests.
   Both app sessions called the server while building.
 - **Property-based testing** ([Property-based testing](../KIRO_USAGE.md#property-based-testing)): 13 fast-check properties
   in core. Each one was run against a deliberate break and failed ([`docs/MUTATION_EVIDENCE.md`](../MUTATION_EVIDENCE.md)).
@@ -101,7 +102,7 @@ Details and the command behind each number: [`docs/KIRO_USAGE.md`](../KIRO_USAGE
 **Free-plan limits, stated plainly.** The project was built on Kiro's free plan. Kiro API keys need a paid plan, so the
 `money-audit.yml` workflow, which would run `money-auditor` on every pull request, skips itself when there is no
 `KIRO_API_KEY` secret and has never run on GitHub. The agent was run locally instead. The main CI workflow (`ci.yml`) has
-passed on GitHub once, on commit `6b39848`.
+passed on GitHub five times, most recently on commit `83cd4bd`.
 
 ## Challenges we ran into
 
@@ -121,7 +122,7 @@ passed on GitHub once, on commit `6b39848`.
 
 - 0 drift for Ossuary under every storm the property test tries (any seed, up to 2,000 events).
 - Two different apps on one skeleton, and neither imports anything but `@ossuary/core` and `@ossuary/core/poltergeist`.
-- Tests: 348 in core, 99 in The Tontine, 79 in Haunted Tip Jar, 227 in the power, plus Playwright end-to-end runs for both apps.
+- Tests: 367 in core (plus 6 that need a real Postgres), 125 in The Tontine, 111 in Haunted Tip Jar, 285 in the power, plus Playwright end-to-end runs for both apps (10 for The Tontine, 4 for the Tip Jar, in Chromium).
 
 ## What we learned
 

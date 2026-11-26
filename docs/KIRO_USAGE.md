@@ -1,8 +1,8 @@
 # How Kiro was used
 
-Every number here was measured with a command on 2026-11-22, after the last build session had exited. The command is given next to the number, or in the [claims-to-evidence table](#claims-to-evidence). Paths are relative to the repository root.
+Every number here was measured with a command on 2026-11-22, after the last build session had exited, unless another date is given; the counts that changed since were re-measured on 2026-11-27. The command is given next to the number, or in the [claims-to-evidence table](#claims-to-evidence). Paths are relative to the repository root.
 
-Some evidence is local only. The headless session logs are in `.run/` (gitignored, so not in a clone), and the session instruction files `docs/session-*.md` were not yet committed when this was written. Claims that rest only on them are marked **(local log)**.
+Some evidence is local only. The headless session logs are in `.run/` (gitignored, so not in a clone). The session instruction files `docs/session-*.md` are committed (13 files, `git ls-files 'docs/session-*' | wc -l`). Claims that rest only on the logs are marked **(local log)**.
 
 ## Which Kiro surfaces were used
 
@@ -23,12 +23,13 @@ Headless session sizes, from the logs **(local log)**:
 | tipjar | `docs/session-tipjar.md` | 85 | 22:58 → 00:03 |
 | tontine | `docs/session-tontine.md` | 99 | 22:58 → 00:47 |
 | polish-tipjar | `docs/session-polish-tipjar.md` | 43 | 00:41 → 01:13 |
+| polish-b | `docs/session-polish-b.md` | 85 | 01:10 → 01:57 |
 
 The first three ran in parallel, each limited by its instruction file to its own folders. The times are file birth and modification times (`stat -f '%SB -> %Sm'`), not exact session lengths.
 
 ## Spec-driven development vs vibe coding
 
-Six specs, each with requirements, design and tasks: 5,552 lines in total (`cat .kiro/specs/*/*.md | wc -l`). Every task is ticked.
+Six specs, each with requirements, design and tasks: 5,566 lines in total (`cat .kiro/specs/*/*.md | wc -l`, 2026-11-27). Every task is ticked.
 
 | Spec | Requirements | Tasks ticked / open |
 |---|---|---|
@@ -45,8 +46,8 @@ The vibe-coded comparison is the twin, **Vibe Pay** (`packages/twin`). A coding 
 
 | | Spec-driven (Ossuary core) | Vibe-coded (Vibe Pay) |
 |---|---|---|
-| Source lines (`.ts`, excluding generated) | 3,860 | 185 |
-| Test lines | 7,381 | 0 (the twin is tested from `packages/core`) |
+| Source lines (`.ts`, excluding generated; `find packages/core/src -name '*.ts' -not -name '*.generated.ts' \| xargs cat \| wc -l`, 2026-11-27) | 3,988 | 185 |
+| Test lines (`find packages/core/tests -name '*.ts' \| xargs cat \| wc -l`, 2026-11-27) | 8,094 | 0 (the twin is tested from `packages/core`) |
 | Poltergeist, seed 7, 2,000 events, 728 ghosts | 728 blocked, 0 drifted | 202 blocked, 526 drifted |
 | Drift (USDC) | 0 | 120,581.698802 gross: 88,043.008732 lost plus 32,538.69007 conjured (net 55,504.318662). 5 members paid twice. |
 
@@ -66,7 +67,7 @@ The twin is **less naive than the spec expected**. It stores amounts as Postgres
 
 The rules are also used outside the chat. The power's rule catalog (`power/mcp/src/rules.ts`) quotes each steering bullet word for word, with its file. The `money-auditor` agent loads `.kiro/steering/**/*.md` as resources.
 
-`tech.md` and `product.md` were corrected on 2026-11-22 (`docs/session-gaps.md`, item 1). They had said Next.js, Neon and viem, and named MCP tools that do not exist. They now describe the Vite + React apps with PGlite in the browser, Drizzle with Neon or PGlite injected into core, the poltergeist engine and the twin, and the server's three real tools (`power/mcp/src/server.ts`, lines 37, 49 and 62). The money, ledger, idempotency and webhook files were not changed.
+`tech.md` and `product.md` were corrected on 2026-11-22 (`docs/session-gaps.md`, item 1). They had said Next.js, Neon and viem, and named MCP tools that do not exist. They now describe the Vite + React apps with PGlite in the browser, Drizzle with Neon or PGlite injected into core, the poltergeist engine and the twin, and the server's three real tools (`power/mcp/src/server.ts`, lines 44, 56 and 70). The money, ledger, idempotency and webhook files were not changed.
 
 ## Agent hooks
 
@@ -86,7 +87,7 @@ The repository holds no record of how often these hooks fired, so this write-up 
 `.kiro/agents/money-auditor.json` is a read-only reviewer. Its tools are `read`, `grep`, `glob`, `ossuary_check_money_code` and `ossuary_explain_rule`. It ends every report with `VERDICT: PASS` or `VERDICT: FAIL`.
 
 - The power session ran `kiro-cli agent validate` on it and it passed. Run headless with `--no-interactive`, it started the MCP server, called `ossuary_check_money_code`, and returned `float-money, line 1` and `VERDICT: FAIL` on a planted violation **(local log)**.
-- `.github/workflows/money-audit.yml` runs this agent on pull requests. It has **never run**: `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` returns `[]`, because no pull request has been opened.
+- `.github/workflows/money-audit.yml` runs this agent on pull requests. It has **never run**: `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` prints `no runs found` (checked 2026-11-27), because no pull request has been opened. It would also skip itself, because the repository has no `KIRO_API_KEY` secret.
 - A non-interactive session cannot approve the agent's tools when it is used as a subagent, so the tip-jar session ran the same review through the skill and the MCP tool directly (`.kiro/specs/haunted-tip-jar/tasks.md`, task 8).
 
 ## MCP
@@ -172,8 +173,8 @@ The mutations are listed in each file's header. One per property was re-run on 2
 | Mutation checks for the later properties | Each `*.property.ts` header | `grep -n -A6 "Mutation checks" packages/core/tests/property/*.ts power/mcp/tests/property/*.ts` |
 | The Tontine's mutation log | `.kiro/specs/the-tontine/tasks.md` | `awk '/^## Mutation log/,0' .kiro/specs/the-tontine/tasks.md` |
 | A drifted fault row never reads zero (Tontine) | `apps/the-tontine/tests/component/faultTable.test.tsx` | `pnpm --filter the-tontine exec vitest --run tests/component/faultTable.test.tsx` (it failed 3 of 3 before the fix) |
-| CI passed on GitHub once, on `6b39848` | `.github/workflows/ci.yml` | `gh run list --repo mokshupadhyay/ossuary --limit 5` → run 44946471183, `success`, 6m31s; run 44946449820 on `1eec84c`, `cancelled` |
-| `money-audit.yml` has never run | `.github/workflows/money-audit.yml` | `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` → `[]` |
+| CI passed on GitHub five times, most recently on `83cd4bd` | `.github/workflows/ci.yml` | `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) → `success` on `6b39848`, `c6c9260`, `515670c`, `17ae95b` and `83cd4bd` (run 44968212092, 6m23s); run 44946449820 on `1eec84c`, `cancelled` |
+| `money-audit.yml` has never run | `.github/workflows/money-audit.yml` | `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` → `no runs found` |
 | All code written in the hackathon period | git history | `git log --reverse --format=%ad --date=iso \| head -1` → 2026-11-16 19:58 +0530 |
 
 ## Repository map
@@ -195,15 +196,15 @@ apps/
   the-tontine/     savings circle, static Vite + React, PGlite in the browser
   haunted-tip-jar/ streamer tips, static Vite + React, PGlite in the browser
 .github/workflows/
-  ci.yml           tests, type checks, builds; e2e in a separate job (passed once, on 6b39848)
+  ci.yml           tests, type checks, builds; e2e in a separate job (passed 5 times, last on 83cd4bd)
   money-audit.yml  money-auditor on pull requests (never run)
 docs/              spec prompts, session instructions, polish follow-ups, MUTATION_EVIDENCE.md, this file
 ```
 
 ## Known limits
 
-- **CI has passed on GitHub once.** `gh run list --repo mokshupadhyay/ossuary --limit 5` (2026-11-22) shows two runs of `ci`, both pushes to `main`. Run 44946471183 on `6b39848` completed with `success` in 6m31s. Both jobs passed: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". Run 44946449820 on `1eec84c` was `cancelled` after 32 s, because the next push replaced it (`concurrency: cancel-in-progress` in `ci.yml`). No run includes this session's uncommitted changes. `money-audit.yml` has never run, since no pull request has been opened.
+- **CI has passed on GitHub five times, and not on the latest commits.** `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) shows six runs of `ci`, all pushes to `main`. Five completed with `success`, on `6b39848`, `c6c9260`, `515670c`, `17ae95b` and `83cd4bd`; both jobs passed each time: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". Run 44946449820 on `1eec84c` was `cancelled` after 32 s, because the next push replaced it (`concurrency: cancel-in-progress` in `ci.yml`). The five local commits after `83cd4bd` have not been pushed, so no run includes them. `money-audit.yml` has never run, since no pull request has been opened.
 - **The "install power from folder" route is unconfirmed.** Only the `.kiro/settings/mcp.json` route is tested. Kiro CLI 3.3.0 has no `powers validate`, so this session could not check the folder without installing it. `power/README.md` lists the manual steps (see [The Kiro power](#the-kiro-power)).
 - **The twin is less naive than expected.** See `packages/twin/PRODUCED.md`. Its drift comes from missing signature checks and payout idempotency, and from its refund handling, not from float maths or torn transactions.
-- **PGlite logs one harmless `ErrnoError` in the browser.** The Tontine design records it on every open of the IndexedDB database (`.kiro/specs/the-tontine/design.md`, Facts and Q11), and both Tontine e2e specs ignore exactly that error. In this session's headless Chromium, it did not appear on a first load or after a reload, in either app.
+- **PGlite logs one harmless `ErrnoError` in the browser.** The Tontine design records it on every open of the IndexedDB database (`.kiro/specs/the-tontine/design.md`, Facts and Q11), and the two Tontine e2e specs that watch page errors (`demo.spec.ts`, `layout.spec.ts`) ignore exactly that error. In this session's headless Chromium, it did not appear on a first load or after a reload, in either app.
 - **Hook activity is not measured.** See [Agent hooks](#agent-hooks).
