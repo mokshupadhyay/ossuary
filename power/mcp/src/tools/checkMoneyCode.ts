@@ -60,7 +60,13 @@ export async function checkMoneyCode(input: unknown, ctx: ToolContext): Promise<
     return ok({ source, clean: violations.length === 0, violations, summary: summarize(violations), note: CHECKER_NOTE });
   };
 
-  if (code !== undefined) return done({ kind: 'snippet', filename: filename ?? null }, code, filename ?? null);
+  if (code !== undefined) {
+    // A snippet's name gets the same file-type check as a path, so pay.py is not read as TypeScript.
+    if (filename !== undefined && !CHECKED_EXTENSIONS.some((ext) => filename.toLowerCase().endsWith(ext))) {
+      return fail('unsupported_file_type', `${filename}: only ${CHECKED_EXTENSIONS.join(', ')} files are checked`);
+    }
+    return done({ kind: 'snippet', filename: filename ?? null }, code, filename ?? null);
+  }
 
   const resolved = resolveInside(ctx.workspaceRoot, p);
   if (!resolved.ok) return resolved;

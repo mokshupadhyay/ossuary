@@ -1,11 +1,16 @@
 // Bundles src/server.ts and its dependencies into one ES module, dist/server.js (design D2).
 // The output is deterministic for the same sources and esbuild version.
+// `node scripts/build.mjs --outfile <path>` writes somewhere else (the tests build into a temp
+// directory, so they never rewrite the committed bundle).
 import { build } from 'esbuild';
 import { chmodSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const outfile = fileURLToPath(new URL('../dist/server.js', import.meta.url));
+const at = process.argv.indexOf('--outfile');
+const outfile =
+  at >= 0 && process.argv[at + 1] ? path.resolve(process.argv[at + 1]) : fileURLToPath(new URL('../dist/server.js', import.meta.url));
 
 await build({
   absWorkingDir: root,

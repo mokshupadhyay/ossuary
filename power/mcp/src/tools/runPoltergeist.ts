@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -67,41 +67,90 @@ export function planPoltergeistRun(input: unknown, workspaceRoot: string): ToolR
   });
 }
 
-/** Runs without a shell; kills the child at the timeout. */
+/** Kills a child and everything it started. POSIX: the child leads its own process group. */
+function killTree(pid: number): void {
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    } else {
+      process.kill(-pid, 'SIGKILL');
+    }
+  } catch {
+    // Already gone.
+  }
+}
+
+/**
+ * Runs without a shell. The child is started in its own process group
+ * (`detached: true`), because `node <tsx cli>` starts the real run as a
+ * grandchild: killing only the direct child at the timeout left that run
+ * going as an orphan (review fix power 5). At the timeout, or if the output
+ * passes MAX_BUFFER, the whole group is killed.
+ */
 export const execFileRunner: PoltergeistRunner = ({ file, args, cwd, timeoutMs }) =>
   new Promise((resolve) => {
-    execFile(
-      file,
-      [...args],
-      { cwd, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: MAX_BUFFER, windowsHide: true, shell: false, encoding: 'utf8' },
-      (error, stdout, stderr) => {
-        const e = error as (NodeJS.ErrnoException & { killed?: boolean; signal?: string | null; code?: unknown }) | null;
-        const timedOut = e !== null && e.killed === true && e.signal === 'SIGKILL';
-        const exitCode = e === null ? 0 : typeof e.code === 'number' ? e.code : null;
-        resolve({ exitCode, stdout: String(stdout), stderr: e && typeof e.code === 'string' && !stderr ? e.message : String(stderr), timedOut });
-      },
-    );
+    const child = spawn(file, [...args], { cwd, detached: true, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    let timedOut = false;
+    let overflow = false;
+    let settled = false;
+    const stop = () => child.pid !== undefined && killTree(child.pid);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeoutMs);
+    const collect = (into: Buffer[]) => (d: Buffer) => {
+      size += d.length;
+      if (size > MAX_BUFFER) {
+        if (!overflow) stop();
+        overflow = true;
+        return;
+      }
+      into.push(d);
+    };
+    child.stdout!.on('data', collect(out));
+    child.stderr!.on('data', collect(err));
+    const finish = (exitCode: number | null, spawnError?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const stderr = spawnError ? spawnError.message : overflow ? `output exceeded ${MAX_BUFFER} bytes` : Buffer.concat(err).toString('utf8');
+      resolve({ exitCode: timedOut || overflow ? null : exitCode, stdout: Buffer.concat(out).toString('utf8'), stderr, timedOut });
+    };
+    child.on('error', (e) => finish(null, e));
+    child.on('close', (code) => finish(code));
   });
+
+const INT = /^-?\d+$/;
 
 interface DriftReport {
   schema: 'ossuary/poltergeist-report';
-  version: 1;
+  version: 1 | 2;
   seed: number;
   size: number;
   target: string;
   asset: string;
   decimals: number;
-  drift: { total: string };
+  drift: { total: string; accounts: { account: string; drift: string }[]; gross?: string; lost: string; conjured: string };
   faults: { id: string; drifted: number }[];
+  drifted?: unknown[];
 }
 
+/** Accepts report versions 1 and 2 (2 adds `drift.gross`). Every drift amount must be an integer string. */
 function asDriftReport(v: unknown): DriftReport | null {
   if (typeof v !== 'object' || v === null) return null;
   const r = v as Record<string, unknown>;
   const drift = r.drift as Record<string, unknown> | undefined;
-  if (r.schema !== 'ossuary/poltergeist-report' || r.version !== 1) return null;
-  if (typeof drift !== 'object' || drift === null || typeof drift.total !== 'string' || !/^-?\d+$/.test(drift.total)) return null;
+  if (r.schema !== 'ossuary/poltergeist-report' || (r.version !== 1 && r.version !== 2)) return null;
+  if (typeof drift !== 'object' || drift === null) return null;
+  for (const k of ['total', 'lost', 'conjured'] as const) if (typeof drift[k] !== 'string' || !INT.test(drift[k] as string)) return null;
+  if (r.version === 2 && (typeof drift.gross !== 'string' || !INT.test(drift.gross))) return null;
+  const accounts = drift.accounts;
+  if (!Array.isArray(accounts) || !accounts.every((a) => typeof a?.account === 'string' && typeof a?.drift === 'string' && INT.test(a.drift))) return null;
   if (!Array.isArray(r.faults) || !r.faults.every((f) => typeof f?.id === 'string' && typeof f?.drifted === 'number')) return null;
+  if (r.drifted !== undefined && !Array.isArray(r.drifted)) return null;
   if (typeof r.asset !== 'string' || typeof r.decimals !== 'number') return null;
   return v as DriftReport;
 }
@@ -113,8 +162,15 @@ export interface RunPoltergeistResult {
     events: number;
     asset: string;
     decimals: number;
-    /** Total drift in minor units, as a decimal string. */
+    /** Signed net drift in minor units: lost minus conjured. A double payout nets to "0" here; never use it alone. */
     driftTotal: string;
+    /** Gross drift, lost + conjured, in minor units. "0" only when every account is exact. */
+    driftGross: string;
+    lost: string;
+    conjured: string;
+    /** Accounts whose drift is not zero. */
+    driftedAccounts: string[];
+    /** True when any account, the gross or net drift, or any fault drifted. */
     drifted: boolean;
     driftedFaults: string[];
   };
@@ -124,7 +180,13 @@ export interface RunPoltergeistResult {
 const tail = (s: string) => (s.length > MAX_STDERR ? s.slice(s.length - MAX_STDERR) : s);
 
 export async function runPoltergeist(input: unknown, ctx: ToolContext): Promise<ToolResult<RunPoltergeistResult>> {
-  const plan = planPoltergeistRun(input, ctx.workspaceRoot);
+  const root = ctx.poltergeistRoot === undefined ? ctx.workspaceRoot : ctx.poltergeistRoot;
+  if (root === null) {
+    const opts = parsePoltergeistInput(input);
+    if (!opts.ok) return opts;
+    return fail('poltergeist_unavailable', `${CLI_RELATIVE} was not found: start the server inside the Ossuary repository or set OSSUARY_WORKSPACE to it`);
+  }
+  const plan = planPoltergeistRun(input, root);
   if (!plan.ok) return plan;
   const { seed, events, target } = (parsePoltergeistInput(input) as { ok: true; data: PoltergeistOptions }).data;
 
@@ -140,9 +202,19 @@ export async function runPoltergeist(input: unknown, ctx: ToolContext): Promise<
     return fail('poltergeist_failed', `poltergeist printed something that is not JSON: ${tail(run.stdout.trim()).slice(0, 200)}`);
   }
   const report = asDriftReport(parsed);
-  if (!report) return fail('poltergeist_failed', 'poltergeist output is not an ossuary/poltergeist-report version 1');
+  if (!report) return fail('poltergeist_failed', 'poltergeist output is not an ossuary/poltergeist-report version 1 or 2');
 
+  const { drift } = report;
   const driftedFaults = report.faults.filter((f) => f.drifted > 0).map((f) => f.id);
+  const driftedAccounts = drift.accounts.filter((a) => BigInt(a.drift) !== 0n).map((a) => a.account);
+  const driftGross = drift.gross ?? (BigInt(drift.lost) + BigInt(drift.conjured)).toString();
+  // The signed total alone misses a double payout (+x on a member, -x on the pot): check every account too.
+  const drifted =
+    BigInt(drift.total) !== 0n ||
+    BigInt(driftGross) !== 0n ||
+    driftedAccounts.length > 0 ||
+    driftedFaults.length > 0 ||
+    (report.drifted?.length ?? 0) > 0;
   return ok({
     summary: {
       target,
@@ -150,8 +222,12 @@ export async function runPoltergeist(input: unknown, ctx: ToolContext): Promise<
       events,
       asset: report.asset,
       decimals: report.decimals,
-      driftTotal: report.drift.total,
-      drifted: report.drift.total !== '0' || driftedFaults.length > 0,
+      driftTotal: drift.total,
+      driftGross,
+      lost: drift.lost,
+      conjured: drift.conjured,
+      driftedAccounts,
+      drifted,
       driftedFaults,
     },
     report: parsed,

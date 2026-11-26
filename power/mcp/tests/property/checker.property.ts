@@ -15,6 +15,13 @@ import type { RuleId } from '../../src/rules.js';
  *     → fails the three injection tests: every violation is one line early.
  *   - drop the transaction gate (`hasTransaction = false`)
  *     → fails the clean-program and line-level tests: gated writes are reported.
+ *   - read evidence from the whole file again instead of the top-level statement
+ *     (`statementAt(i).code` → `codeLines.join('\n')` for the idempotency and cap checks)
+ *     → fails "evidence in another top-level function does not silence a rule" (review fix power 3).
+ *
+ * Since review fix power 3, evidence only counts inside the same top-level
+ * statement, so the clean programs put every gate inside one function body,
+ * surrounded by any neutral lines (braces included) before and after it.
  */
 
 /** Lines that trigger nothing. Comments may hold violating text. */
@@ -58,11 +65,23 @@ const GATED: { rule: RuleId; line: string }[] = [
 ];
 
 const program = (pool: string[]) => fc.array(fc.constantFrom(...pool), { maxLength: 30 });
-/** Every gate line at least once, mixed in any order with neutral and gate lines. */
-const cleanProgram = program([...NEUTRAL, ...GATES]).chain((extra) => {
-  const all = [...GATES, ...extra];
-  return fc.shuffledSubarray(all, { minLength: all.length });
-});
+const balanced = (l: string) => l.split('{').length === l.split('}').length;
+/** Neutral lines that can sit in a function body without closing it. */
+const NEUTRAL_INNER = NEUTRAL.filter(balanced);
+/**
+ * Neutral lines, then one function holding every gate line at least once mixed in any order with
+ * brace-balanced neutral and gate lines, then more neutral lines.
+ */
+const cleanProgram = fc
+  .tuple(
+    program(NEUTRAL),
+    program([...NEUTRAL_INNER, ...GATES]).chain((extra) => {
+      const all = [...GATES, ...extra];
+      return fc.shuffledSubarray(all, { minLength: all.length });
+    }),
+    program(NEUTRAL),
+  )
+  .map(([before, body, after]) => [...before, 'export async function op(db, amount, remaining) {', ...body, '}', ...after]);
 const insertAt = (lines: string[], index: number, line: string) => [...lines.slice(0, index), line, ...lines.slice(index)];
 const found = (lines: string[]) => checkSource(lines.join('\n')).map((v) => `${v.rule}@${v.line}`);
 
@@ -108,6 +127,24 @@ describe('Property 2: injected violations are found on their line; clean code st
         const j = i + 1 + (b % (withFirst.length - i));
         const withBoth = insertAt(withFirst, j, 'await db.insert(outboxMessages).values(m);');
         expect(found(withBoth)).toEqual([`write-outside-transaction@${j + 1}`]);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('evidence in another top-level function does not silence a rule (review fix power 3)', () => {
+    const EVIDENCE: Record<'missing-idempotency-key' | 'refund-over-capture', string> = {
+      'missing-idempotency-key': 'const idempotencyKey = randomUUID();',
+      'refund-over-capture': 'if (amount > remaining) throw new RefundCapExceededError(amount, remaining);',
+    };
+    const gatedArb = fc.constantFrom(...GATED.filter((g) => g.rule in EVIDENCE));
+    fc.assert(
+      fc.property(program(NEUTRAL_INNER), program(NEUTRAL_INNER), gatedArb, fc.boolean(), (a, b, { rule, line }, evidenceFirst) => {
+        const evidence = ['export function other() {', ...a, EVIDENCE[rule as keyof typeof EVIDENCE], '}'];
+        const target = ['export function target() {', ...b, line, '}'];
+        const lines = evidenceFirst ? [...evidence, ...target] : [...target, ...evidence];
+        const at = lines.indexOf(line) + 1;
+        expect(found(lines)).toEqual([`${rule}@${at}`]);
       }),
       { numRuns: 200 },
     );

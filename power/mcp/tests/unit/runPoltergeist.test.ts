@@ -10,15 +10,20 @@ import {
 } from '../../src/tools/runPoltergeist.js';
 import { createSandbox, REPO_ROOT, type Sandbox } from '../helpers/sandbox.js';
 
+const ACCOUNTS = [
+  { account: 'pot', drift: '0' },
+  { account: 'member:m0', drift: '-12' },
+];
+const ZERO_ACCOUNTS = ACCOUNTS.map((a) => ({ ...a, drift: '0' }));
 const REPORT = {
   schema: 'ossuary/poltergeist-report',
-  version: 1,
+  version: 2,
   seed: 7,
   size: 300,
   target: 'twin',
   asset: 'USDC',
   decimals: 6,
-  drift: { total: '-12' },
+  drift: { total: '-12', accounts: ACCOUNTS, gross: '12', lost: '0', conjured: '12' },
   faults: [
     { id: 'duplicate-delivery', drifted: 3 },
     { id: 'out-of-order', drifted: 0 },
@@ -42,7 +47,9 @@ const errorOf = async (input: unknown, runner: PoltergeistRunner, root = REPO_RO
 
 describe('ossuary_run_poltergeist: command', () => {
   it('runs node with tsx and the CLI, with defaults seed 7, 300 events, ossuary', async () => {
-    const { runner, calls } = fakeRunner({ stdout: JSON.stringify({ ...REPORT, target: 'ossuary', drift: { total: '0' }, faults: [] }) });
+    const { runner, calls } = fakeRunner({
+      stdout: JSON.stringify({ ...REPORT, target: 'ossuary', drift: { total: '0', accounts: ZERO_ACCOUNTS, gross: '0', lost: '0', conjured: '0' }, faults: [] }),
+    });
     const r = await runPoltergeist({}, { workspaceRoot: REPO_ROOT, runner });
     expect(r.ok).toBe(true);
     expect(calls).toHaveLength(1);
@@ -74,6 +81,10 @@ describe('ossuary_run_poltergeist: results', () => {
           asset: 'USDC',
           decimals: 6,
           driftTotal: '-12',
+          driftGross: '12',
+          lost: '0',
+          conjured: '12',
+          driftedAccounts: ['member:m0'],
           drifted: true,
           driftedFaults: ['duplicate-delivery'],
         },
@@ -83,9 +94,9 @@ describe('ossuary_run_poltergeist: results', () => {
   });
 
   it('counts a drifted fault as drift even when the total nets to zero', async () => {
-    const { runner } = fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: { total: '0' } }) });
+    const { runner } = fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: { total: '0', accounts: ZERO_ACCOUNTS, gross: '0', lost: '0', conjured: '0' } }) });
     const r = await runPoltergeist({ target: 'twin' }, { workspaceRoot: REPO_ROOT, runner });
-    expect(r.ok && r.data.summary).toMatchObject({ driftTotal: '0', drifted: true });
+    expect(r.ok && r.data.summary).toMatchObject({ driftTotal: '0', driftGross: '0', drifted: true });
   });
 
   it('reports a non-zero exit with the tail of stderr', async () => {
@@ -100,8 +111,11 @@ describe('ossuary_run_poltergeist: results', () => {
   it('reports output that is not JSON, or not a drift report', async () => {
     expect((await errorOf({}, fakeRunner({ stdout: 'Poltergeist vs ossuary' }).runner))?.code).toBe('poltergeist_failed');
     expect((await errorOf({}, fakeRunner({ stdout: '{"schema":"other","version":1}' }).runner))?.code).toBe('poltergeist_failed');
-    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, version: 2 }) }).runner))?.code).toBe('poltergeist_failed');
-    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: { total: 1.5 } }) }).runner))?.code).toBe('poltergeist_failed');
+    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, version: 3 }) }).runner))?.code).toBe('poltergeist_failed');
+    const { gross: _gross, ...withoutGross } = REPORT.drift;
+    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: withoutGross }) }).runner))?.code).toBe('poltergeist_failed');
+    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: { ...REPORT.drift, total: 1.5 } }) }).runner))?.code).toBe('poltergeist_failed');
+    expect((await errorOf({}, fakeRunner({ stdout: JSON.stringify({ ...REPORT, drift: { ...REPORT.drift, lost: '1.5' } }) }).runner))?.code).toBe('poltergeist_failed');
   });
 
   it('reports a timeout', async () => {

@@ -57,7 +57,7 @@ Make one deliberate break that the property should catch, for example generate a
 
 ## 7. Run the poltergeist
 
-Call `ossuary_run_poltergeist` with `{ "seed": 7, "events": 300, "target": "ossuary" }` and confirm `summary.driftTotal` is `"0"`. Then run the package's tests and `pnpm --filter core test`.
+Call `ossuary_run_poltergeist` with `{ "seed": 7, "events": 300, "target": "ossuary" }` and confirm `summary.drifted` is `false` and `summary.driftGross` is `"0"` (`summary.driftTotal` alone can read `"0"` when a payout went out twice). Then run the package's tests and `pnpm --filter core test`.
 
 ## 8. Report
 

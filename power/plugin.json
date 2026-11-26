@@ -3,12 +3,20 @@
   "version": "0.1.0",
   "description": "Poltergeist-proof money for Kiro: steering, skills and an MCP server that make AI-written payment code survive duplicate webhooks, double-taps, retries and crashes.",
   "license": "MIT",
-  "steering": ["../.kiro/steering"],
-  "skills": ["./skills"],
+  "steering": [
+    "./steering"
+  ],
+  "skills": [
+    "./skills"
+  ],
   "mcpServers": {
     "ossuary": {
       "command": "node",
-      "args": ["./mcp/dist/server.js"],
+      "args": [
+        "--input-type=module",
+        "-e",
+        "import { existsSync } from 'node:fs'; import { pathToFileURL } from 'node:url'; const f = ['mcp/dist/server.js', 'power/mcp/dist/server.js'].find((p) => existsSync(p)); if (!f) { process.stderr.write('ossuary: start the server from the repository root or from power/ (mcp/dist/server.js not found)\\n'); process.exit(1); } const { main } = await import(pathToFileURL(f).href); await main();"
+      ],
       "env": {}
     }
   }

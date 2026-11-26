@@ -8,8 +8,13 @@ export type PoltergeistRunner = (command: {
 
 /** What every tool gets besides its input. */
 export interface ToolContext {
-  /** Real path of the only directory the server may read from (design D3). */
+  /** Real path of the only directory ossuary_check_money_code may read from (design D3). */
   workspaceRoot: string;
+  /**
+   * Real path of the Ossuary repository the poltergeist runs from; null when there is none.
+   * Undefined means: use workspaceRoot.
+   */
+  poltergeistRoot?: string | null;
   /** Replaces the child-process runner in tests. */
   runner?: PoltergeistRunner;
 }

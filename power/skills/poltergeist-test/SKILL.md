@@ -18,7 +18,7 @@ Assert one of these for any generated sequence of operations:
 
 ## 2. Use the helpers in `packages/core/tests/helpers/`
 
-- `arbitraries.ts`: `createPropertyDb()` (one migrated pglite per file, in `beforeAll`), `seedAccounts`, `validTransactionArb`, `captureTransactionArb`, `refundArb`, `globalEntrySum`, `tableCounts`, and `runConfig(numRuns)`, which adds a time limit that counts as a failure.
+- `arbitraries.ts`: `createPropertyDb()` (one migrated pglite per file, in `beforeAll`), `seedAccounts`, `validTransactionArb`, `captureTransactionArb`, `refundArb`, `globalEntrySum`, `tableCounts`, and `runConfig(numRuns)`, which runs exactly `numRuns` cases with no wall-clock limit, so a slow machine is slower but never fails.
 - `crash.ts`: `createCrashingDb(client)` crashes before statement N, before commit or after commit; `calibrate` first checks the exact statement list so crash points mean what they say.
 - `webhooks.ts`: `validRailHistoryArb`, `deliveryOrderArb`, `materialize` and `signedDelivery` for signed, replayed and reordered webhook deliveries.
 - `clock.ts`: `fakeClock` for timestamps and backoff.
@@ -38,7 +38,7 @@ Call `ossuary_run_poltergeist` to throw a seeded storm at the skeleton and at th
 { "seed": 7, "events": 300, "target": "ossuary" }
 ```
 
-Ossuary must report `summary.driftTotal` `"0"` and `summary.drifted` `false`. The twin is expected to drift, and `summary.driftedFaults` names the faults. Without the MCP server, run the CLI instead:
+Ossuary must report `summary.drifted` `false` and `summary.driftGross` `"0"`. Do not rely on `summary.driftTotal` alone: it nets money lost against money conjured, so a payout sent twice can still read `"0"` there. The twin is expected to drift, and `summary.driftedFaults` names the faults. Without the MCP server, run the CLI instead:
 
 ```bash
 pnpm --filter core poltergeist --seed 7 --events 300 --target ossuary --json

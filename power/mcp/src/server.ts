@@ -15,7 +15,7 @@ import { RULE_IDS } from './rules.js';
 import { CHECKER_NOTE, checkMoneyCode, checkMoneyCodeShape } from './tools/checkMoneyCode.js';
 import { explainRule, explainRuleShape } from './tools/explainRule.js';
 import { MAX_EVENTS, runPoltergeist, runPoltergeistShape } from './tools/runPoltergeist.js';
-import { findWorkspaceRoot } from './workspace.js';
+import { findPoltergeistRoot, findWorkspaceRoot } from './workspace.js';
 
 export const SERVER_NAME = 'ossuary';
 export const SERVER_VERSION = '0.1.0';
@@ -30,6 +30,13 @@ const inputSchema = (shape: z.ZodRawShape): Tool['inputSchema'] =>
   z.toJSONSchema(z.object(shape).strict(), { io: 'input', target: 'draft-7' }) as Tool['inputSchema'];
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
+/**
+ * ossuary_run_poltergeist starts a child process (node + tsx) that executes
+ * packages/core/src/poltergeist/cli.ts from the workspace. The Ossuary CLI only
+ * uses in-memory Postgres, but the server cannot vouch for whatever code is in
+ * the workspace, so the tool is not marked read-only, idempotent or closed-world.
+ */
+const RUNS_WORKSPACE_CODE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 
 export const TOOLS: readonly ToolDef[] = [
   {
@@ -50,10 +57,11 @@ export const TOOLS: readonly ToolDef[] = [
       title: 'Run the poltergeist',
       description:
         'Throw a seeded storm of duplicate, replayed, out-of-order, racing and crashing payment events at Ossuary (target ossuary) ' +
-        `or at the vibe-coded Vibe Pay twin (target twin) and return the drift report. Amounts are integer minor-unit strings. Up to ${MAX_EVENTS} events; ` +
-        'runs on in-memory Postgres with no network, and the same seed always gives the same report.',
+        `or at the vibe-coded Vibe Pay twin (target twin) and return the drift report. Amounts are integer minor-unit strings. Up to ${MAX_EVENTS} events. ` +
+        'Runs packages/core/src/poltergeist/cli.ts from the Ossuary repository in a child process (node with tsx, no shell); ' +
+        'that CLI uses in-memory Postgres and no network, and the same seed gives the same report.',
       inputSchema: inputSchema(runPoltergeistShape),
-      annotations: { ...READ_ONLY, idempotentHint: true },
+      annotations: RUNS_WORKSPACE_CODE,
     },
     run: runPoltergeist,
   },
@@ -100,14 +108,14 @@ export function createServer(ctx: ToolContext): Server {
 }
 
 export async function main(): Promise<void> {
-  const workspaceRoot = findWorkspaceRoot({
-    env: process.env,
-    cwd: process.cwd(),
-    serverDir: path.dirname(fileURLToPath(import.meta.url)),
-  });
-  const server = createServer({ workspaceRoot });
+  const where = { env: process.env, cwd: process.cwd(), serverDir: path.dirname(fileURLToPath(import.meta.url)) };
+  const workspaceRoot = findWorkspaceRoot(where);
+  const poltergeistRoot = findPoltergeistRoot(where);
+  const server = createServer({ workspaceRoot, poltergeistRoot });
   await server.connect(new StdioServerTransport());
-  process.stderr.write(`ossuary MCP server ${SERVER_VERSION} ready; workspace ${workspaceRoot}\n`);
+  process.stderr.write(
+    `ossuary MCP server ${SERVER_VERSION} ready; workspace ${workspaceRoot}; poltergeist ${poltergeistRoot ?? 'unavailable (no Ossuary repository found)'}\n`,
+  );
 }
 
 const invokedDirectly = (() => {

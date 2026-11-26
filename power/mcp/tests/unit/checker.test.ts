@@ -81,7 +81,7 @@ describe('checkSource: things that must stay clean', () => {
     ['a version string', 'const amount = 5n; const v = "1.2.3";\n'],
     ['core refund() call with a key', 'await refund(db, { idempotencyKey, paymentId, amount });\n'],
     ['writes inside a transaction', 'await db.transaction(async (tx) => {\n  await tx.insert(a).values(x);\n  await tx.insert(b).values(y);\n});\n'],
-    ['a capped refund', 'if (amount > remaining) throw new RefundCapExceededError(amount, remaining);\nawait postTransaction(db, { idempotencyKey, kind: "refund", entries }, tx);\n'],
+    ['a capped refund', 'export async function r() {\n  if (amount > remaining) throw new RefundCapExceededError(amount, remaining);\n  await postTransaction(db, { idempotencyKey, kind: "refund", entries }, tx);\n}\n'],
     ['a verified webhook', 'const handle = await createWebhookHandler(db, cfg);\nexport const handleWebhook = async (req: Request) => handle({ rawBody: await req.text(), headers: req.headers });\n'],
   ])('%s', (_name, src) => {
     expect(at(src)).toEqual([]);
@@ -150,6 +150,10 @@ describe('checkSource: worst-case input', () => {
     ['spaces around dots', `a${' . '.repeat(87_000)}`],
     ['open parentheses', `postTransaction${'( '.repeat(131_000)}`],
     ['block comment opener in a string', `'${'/*'.repeat(131_000)}`],
+    // Each case-insensitive SET used to scan to the end of the line (found while fixing review finding power 1).
+    ['many .set({ calls', '.set({ '.repeat(37_449)],
+    ['many SET keywords', 'UPDATE x SET '.repeat(20_164)],
+    ['only newlines', '\n'.repeat(262_144)],
   ])('checks %s in linear time', (_name, src) => {
     const started = performance.now();
     checkSource(src);

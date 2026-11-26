@@ -29,8 +29,8 @@ describe('findWorkspaceRoot', () => {
     expect(findWorkspaceRoot({ env: {}, cwd: path.join(sb.root, 'deep/er') })).toBe(sb.root);
   });
 
-  it('falls back to the server directory, then to cwd', () => {
-    expect(findWorkspaceRoot({ env: {}, cwd: sb.outside, serverDir: path.join(sb.root, 'sub') })).toBe(sb.root);
+  it('falls back to cwd, never to the server directory (review fix power 7)', () => {
+    expect(findWorkspaceRoot({ env: {}, cwd: sb.outside, serverDir: path.join(sb.root, 'sub') })).toBe(sb.outside);
     expect(findWorkspaceRoot({ env: {}, cwd: sb.outside })).toBe(sb.outside);
   });
 

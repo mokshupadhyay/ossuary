@@ -4,16 +4,27 @@
  * because SQL lives in them. Regex literals are not recognised, so a `//`
  * inside a regex is treated as a comment; that only hides text from the
  * checker, never invents it.
+ *
+ * With `blankStrings`, the contents of '...' and "..." strings are blanked too
+ * (the quotes stay). Template literals are kept either way, because that is
+ * where SQL lives. The checker reads evidence that silences a rule (an
+ * idempotency key, a refund cap, a verifier call) from this view, so a word
+ * inside a message string never counts as code.
  */
 export type SourceLanguage = 'ts' | 'sql';
 
-export function stripComments(src: string, lang: SourceLanguage = 'ts'): string {
-  return lang === 'sql' ? stripSql(src) : stripTs(src);
+export interface StripOptions {
+  blankStrings?: boolean;
+}
+
+export function stripComments(src: string, lang: SourceLanguage = 'ts', options: StripOptions = {}): string {
+  const blankStrings = options.blankStrings ?? false;
+  return lang === 'sql' ? stripSql(src, blankStrings) : stripTs(src, blankStrings);
 }
 
 const blank = (ch: string): string => (ch === '\n' || ch === '\r' ? ch : ' ');
 
-function stripTs(src: string): string {
+function stripTs(src: string, blankStrings: boolean): string {
   type Mode = 'code' | 'line' | 'block' | "'" | '"' | '`';
   let mode: Mode = 'code';
   // One entry per open `${`: the brace depth inside that substitution.
@@ -59,11 +70,13 @@ function stripTs(src: string): string {
         break;
       case "'":
       case '"':
-        out += ch;
         if (ch === '\\' && next !== undefined) {
-          out += next;
+          out += blankStrings ? ` ${blank(next)}` : ch + next;
           i++;
-        } else if (ch === mode || ch === '\n') mode = 'code';
+        } else if (ch === mode || ch === '\n') {
+          out += ch;
+          mode = 'code';
+        } else out += blankStrings ? blank(ch) : ch;
         break;
       case '`':
         out += ch;
@@ -83,7 +96,7 @@ function stripTs(src: string): string {
   return out;
 }
 
-function stripSql(src: string): string {
+function stripSql(src: string, blankStrings: boolean): string {
   type Mode = 'code' | 'line' | 'block' | "'" | '"';
   let mode: Mode = 'code';
   let out = '';
@@ -118,10 +131,16 @@ function stripSql(src: string): string {
           i++;
         } else out += blank(ch);
         break;
-      case "'":
       case '"':
+        // A quoted identifier in SQL: always kept.
         out += ch;
-        if (ch === mode) mode = 'code'; // '' inside a string closes and reopens: same result
+        if (ch === mode) mode = 'code';
+        break;
+      case "'":
+        if (ch === mode) {
+          out += ch;
+          mode = 'code'; // '' inside a string closes and reopens: same result
+        } else out += blankStrings ? blank(ch) : ch;
         break;
     }
   }

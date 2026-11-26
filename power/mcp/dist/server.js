@@ -30526,11 +30526,12 @@ var RULES_BY_ID = new Map(RULES.map((r) => [r.id, r]));
 import { readFileSync, statSync as statSync2 } from "node:fs";
 
 // src/strip.ts
-function stripComments(src, lang = "ts") {
-  return lang === "sql" ? stripSql(src) : stripTs(src);
+function stripComments(src, lang = "ts", options = {}) {
+  const blankStrings = options.blankStrings ?? false;
+  return lang === "sql" ? stripSql(src, blankStrings) : stripTs(src, blankStrings);
 }
 var blank = (ch) => ch === "\n" || ch === "\r" ? ch : " ";
-function stripTs(src) {
+function stripTs(src, blankStrings) {
   let mode = "code";
   const templateDepth = [];
   let out = "";
@@ -30574,11 +30575,13 @@ function stripTs(src) {
         break;
       case "'":
       case '"':
-        out += ch;
         if (ch === "\\" && next !== void 0) {
-          out += next;
+          out += blankStrings ? ` ${blank(next)}` : ch + next;
           i++;
-        } else if (ch === mode || ch === "\n") mode = "code";
+        } else if (ch === mode || ch === "\n") {
+          out += ch;
+          mode = "code";
+        } else out += blankStrings ? blank(ch) : ch;
         break;
       case "`":
         out += ch;
@@ -30597,7 +30600,7 @@ function stripTs(src) {
   }
   return out;
 }
-function stripSql(src) {
+function stripSql(src, blankStrings) {
   let mode = "code";
   let out = "";
   for (let i = 0; i < src.length; i++) {
@@ -30631,10 +30634,15 @@ function stripSql(src) {
           i++;
         } else out += blank(ch);
         break;
-      case "'":
       case '"':
         out += ch;
         if (ch === mode) mode = "code";
+        break;
+      case "'":
+        if (ch === mode) {
+          out += ch;
+          mode = "code";
+        } else out += blankStrings ? blank(ch) : ch;
         break;
     }
   }
@@ -30670,7 +30678,9 @@ var MONEY_PARTS = /* @__PURE__ */ new Set([
   "paidout",
   "captured",
   "minor",
-  "wei"
+  "wei",
+  "dollar",
+  "dollars"
 ]);
 var LABEL_SUFFIXES = /* @__PURE__ */ new Set([
   "id",
@@ -30704,18 +30714,59 @@ var LABEL_SUFFIXES = /* @__PURE__ */ new Set([
   "errors",
   "jar",
   "circle",
-  "button"
+  "button",
+  "width",
+  "height",
+  "size",
+  "length",
+  "len",
+  "page",
+  "pages",
+  "px",
+  "ms",
+  "bps",
+  "percent",
+  "pct",
+  "ratio",
+  "digits",
+  "rows",
+  "steps"
 ]);
+var MAX_IDENTIFIER_CHARS = 128;
+var isUpper = (c) => c >= "A" && c <= "Z";
+var isLowerOrDigit = (c) => c >= "a" && c <= "z" || c >= "0" && c <= "9";
 function identifierParts(ident) {
-  return ident.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[\s_\-$]+/).filter(Boolean).map((p) => p.toLowerCase());
+  if (ident.length > MAX_IDENTIFIER_CHARS) return [];
+  const parts = [];
+  let cur = "";
+  for (let i = 0; i < ident.length; i++) {
+    const c = ident[i];
+    if (c === "_" || c === "-" || c === "$" || c === " " || c === "	") {
+      if (cur) parts.push(cur.toLowerCase());
+      cur = "";
+      continue;
+    }
+    if (cur && isUpper(c)) {
+      const prev = ident[i - 1];
+      const next = ident[i + 1] ?? "";
+      if (isLowerOrDigit(prev) || isUpper(prev) && next >= "a" && next <= "z") {
+        parts.push(cur.toLowerCase());
+        cur = "";
+      }
+    }
+    cur += c;
+  }
+  if (cur) parts.push(cur.toLowerCase());
+  return parts;
 }
 function isMoneyIdentifier(ident) {
   const parts = identifierParts(ident);
   if (parts.length === 0 || LABEL_SUFFIXES.has(parts[parts.length - 1])) return false;
-  return parts.some((p) => MONEY_PARTS.has(p));
+  return parts.some((p, i) => MONEY_PARTS.has(p) && (p !== "paid" || i === parts.length - 1 || parts[i + 1] === "out"));
 }
 var IDENT = /[A-Za-z_$][\w$]*/g;
 var hasMoneyIdentifier = (line) => (line.match(IDENT) ?? []).some(isMoneyIdentifier);
+var hasMoneyIdentifierBesides = (line, skip) => (line.match(IDENT) ?? []).some((w) => !skip.has(w) && isMoneyIdentifier(w));
 function matchesMoney(line, re) {
   const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
   for (const m of line.matchAll(g)) {
@@ -30728,55 +30779,124 @@ var id = (n) => `(?<![\\w$])(?=([A-Za-z_$][\\w$]*))\\${n}`;
 var ID = id(1);
 var TYPED_NUMBER = new RegExp(String.raw`${ID}\s*(?:\?\s*)?:\s*number\b`);
 var FLOAT_OPS = [/\bparseFloat\s*\(/, /\.toFixed\s*\(/, /\bMath\.(?:round|floor|ceil|trunc)\s*\(/, /\bNumber\s*\(/, /(?<![\w.'"$`])\d+\.\d+(?![\w.])/];
+var FLOAT_ARITH = [
+  new RegExp(String.raw`${ID}\s*[*/](?![*/=])\s*\d[\d_]*(?:\.\d+)?(?![\w.])`),
+  new RegExp(String.raw`(?<![\w.$])\d[\d_]*(?:\.\d+)?(?![\w.])\s*[*/](?![*/=])\s*${ID}`)
+];
 var FLOAT_SQL_COLUMN = new RegExp(
   String.raw`"?${ID}"?\s+(?:real|float4|float8|float|double\s+precision|(?:decimal|numeric)\s*\(\s*\d+\s*,\s*[1-9]\d*\s*\))(?![\w])`,
   "i"
 );
 var FLOAT_DRIZZLE = new RegExp(String.raw`\b(?:real|doublePrecision|float)\s*\(\s*['"]${ID}['"]`);
-var SET_COLUMN = new RegExp(String.raw`\bSET\s+(?:[\w"]+\.)?"?${ID}"?\s*=`, "i");
+var SET_KEYWORD = /\bSET\b/gi;
+var SET_END = /\b(?:WHERE|FROM|RETURNING)\b|;|`/i;
+var SET_TARGET = new RegExp(String.raw`^\s*(?:[\w"]+\.)?"?${ID}"?\s*=(?!=)`);
 var DRIZZLE_SET = /\.set\s*\(\s*\{([^}]*)/;
 var COMPOUND_ON_STATE = new RegExp(String.raw`(?:[\w$\])]\s*\.\s*${id(1)}|${id(2)}\s*\[[^\]]{0,200}\])\s*(?:\+\+|--|[+\-*/]=)`);
+var SELF_ASSIGN = new RegExp(String.raw`${id(1)}\s*\.\s*(?=([A-Za-z_$][\w$]*))\2\s*=(?!=)\s*\1\s*\.\s*\2(?![\w$])\s*[+\-*/]`, "g");
+var PRISMA_ATOMIC = new RegExp(String.raw`${ID}\s*:\s*\{\s*(?:increment|decrement|multiply|divide)\s*:`);
+var KNEX_ATOMIC = new RegExp(String.raw`\.\s*(?:increment|decrement)\s*\(\s*['"]${ID}['"]`);
 var BALANCE_COLUMN_SQL = new RegExp(String.raw`"?${ID}"?\s+(?:bigint|integer|int|int8|numeric|decimal|real|float|double\s+precision|money)\b`, "i");
 var BALANCE_COLUMN_DRIZZLE = /\b(?:bigint|integer|numeric|decimal|real|doublePrecision)\s*\(\s*['"](\w+)['"]/;
 var ENTRIES_MUTATION = /\bUPDATE\s+(?:ONLY\s+)?"?entries"?\s+SET\b|\bDELETE\s+FROM\s+(?:ONLY\s+)?"?entries"?(?![\w])|\.\s*(?:update|delete)\s*\(\s*entries\s*\)/i;
-var MONEY_CALL = /\b(?:postTransaction|refund|payout|payOut|transfer|charge)\s*\(|\bINSERT\s+INTO\s+"?(?:entries|transactions|ledger\w*)"?(?![\w])|\.\s*insert\s*\(\s*(?:entries|transactions)\s*\)/;
+var LEDGER_CALL = /\bpostTransaction\s*\(|\bINSERT\s+INTO\s+"?(?:entries|transactions|ledger\w*)"?(?![\w])|\.\s*insert\s*\(\s*(?:entries|transactions)\s*\)/;
+var VERB_CALL = /(?<![\w$])(refund|payout|payOut|transfer|charge)\s*\(/;
 var MONEY_FN_DEF = /\bfunction\s*\*?\s*(?:postTransaction|refund|payout|payOut|transfer|charge)\s*\(|^\s*(?:async\s+)?(?:postTransaction|refund|payout|payOut|transfer|charge)\s*\([^)]*\)\s*(?::[^={]*)?\{/;
 var MENTIONS_IDEMPOTENCY = /idempoten/i;
 var BODY_READ = /\.\s*(?:json|text|arrayBuffer|formData)\s*\(\s*\)|\b(?:req|request)\.body\b/;
-var VERIFIER = /\b(?:verifyWebhook|createWebhookHandler|timingSafeEqual|verify\w*Signature|constructEvent)\b/;
-var SIG = String.raw`(?:[sS]ignature|[sS]ig(?![a-z])|[hH]mac|HMAC|[dD]igest)`;
+var VERIFIER_CALL = /\b(?:verifyWebhook|createWebhookHandler|timingSafeEqual|verify\w*Signature|constructEvent)\s*\(/;
+var ROUTE_HANDLER = /\b(?:app|router|server|fastify|api|routes?)\s*\.\s*(?:post|put|patch|all)\s*\(|\bexport\s+(?:async\s+)?function\s+(?:POST|PUT|PATCH)\b|\bexport\s+const\s+(?:POST|PUT|PATCH)\b/;
+var HOOK_PATH = /\.\s*(?:post|put|patch|all)\s*\(\s*['"`][^'"`\n]{0,200}(?:hook|callback|notif|ipn|event)/i;
+var PAYMENT_STATE_CHANGE = /\b(?:mark|set|record|update)\w*(?:paid|captured|refunded|settled|succeeded|failed|completed?|status)\s*\(|\bstatus\s*[:=](?!=)\s*['"](?:paid|captured|refunded|settled|succeeded|failed|completed?)['"]|\bpostTransaction\s*\(/i;
+var SIG = String.raw`(?:[sS]ignature|[sS]ig(?![a-z])|[hH]mac|HMAC|[dD]igest|(?<![A-Za-z])[mM]ac(?![a-z]))`;
+var SIG_TAIL = String.raw`[\w$-]{0,64}(?:['"]?\]|\.\s*[\w$]{1,64}|\([^()\n]{0,200}\)){0,4}`;
 var SIGNATURE_COMPARE = [
-  new RegExp(String.raw`${SIG}[\w$]{0,64}(?:\(\))?\s*[!=]==?(?!=)\s*(?!undefined\b|null\b|''|""|0\b)\S`),
+  new RegExp(String.raw`${SIG}${SIG_TAIL}\s*[!=]==?(?!=)\s*(?!undefined\b|null\b|''|""|0\b)\S`),
   new RegExp(String.raw`(?<![\w.'"\`])[!=]==?(?!=)\s*[\w.$\[\]'"\-]{0,200}${SIG}`)
 ];
 var BENIGN_COMPARE = /\btypeof\b|\.length\b|\b(?:undefined|null)\s*[!=]==?/;
 var WRITE = /\bINSERT\s+INTO\b|\bUPDATE\s+[\w".]+\s+SET\b|\bDELETE\s+FROM\b|\b(?:db|client|pool|conn)\s*\.\s*(?:insert|update|delete)\s*\(|\bpostTransaction\s*\(/i;
-var TRANSACTION = /\.\s*transaction\s*\(|\bBEGIN\b|\bwithTransaction\b|\btx\b|\btrx\b|\bcallerTx\b/;
+var OPENS_TRANSACTION = /\.\s*transaction\s*\(|\bBEGIN\b|\bwithTransaction\s*\(/;
+var ON_TRANSACTION = /\b(?:tx|trx|callerTx|sp)\s*\.\s*(?:insert|update|delete|execute|query)\s*\(|,\s*(?:tx|trx|callerTx|sp)\s*\)/;
 var WRITE_ON_LINE = /\bINSERT\s+INTO\b|\bUPDATE\s+[\w".]+\s+SET\b|\bpostTransaction\s*\(|\.\s*insert\s*\(/i;
 var REFUND_KIND = /\bkind\s*:\s*['"]refund['"]/;
 var REFUND_CAP = /(?:captured|remaining|refundable)\w{0,64}\s*(?<![=-])[<>]=?|(?<![=-])[<>]=?\s*[\w.]{0,100}(?:captured|remaining|refundable)|RefundCapExceeded/i;
 function languageFor(filename) {
   return filename && /\.sql$/i.test(filename) ? "sql" : "ts";
 }
-var isFloatMoney = (line, lang) => matchesMoney(line, FLOAT_SQL_COLUMN) || lang === "ts" && (matchesMoney(line, TYPED_NUMBER) || matchesMoney(line, FLOAT_DRIZZLE) || hasMoneyIdentifier(line) && FLOAT_OPS.some((re) => re.test(line)));
+function topLevelStatements(codeLines) {
+  const ids = [];
+  let depth = 0;
+  let current = -1;
+  let ended = true;
+  for (const line of codeLines) {
+    const trimmed = line.trim();
+    if (trimmed !== "" && depth === 0 && ended) current++;
+    ids.push(Math.max(current, 0));
+    for (const ch of line) {
+      if (ch === "{") depth++;
+      else if (ch === "}") depth = Math.max(0, depth - 1);
+    }
+    if (trimmed !== "") ended = /[;}]$/.test(trimmed);
+  }
+  return ids;
+}
+var isFloatMoney = (line, code, lang) => matchesMoney(line, FLOAT_SQL_COLUMN) || lang === "ts" && (matchesMoney(code, TYPED_NUMBER) || matchesMoney(line, FLOAT_DRIZZLE) || FLOAT_ARITH.some((re) => matchesMoney(code, re)) || hasMoneyIdentifier(code) && FLOAT_OPS.some((re) => re.test(code)));
 var isBalanceName = (name) => identifierParts(name).some((p) => p === "balance" || p === "balances");
-function isMutableBalance(line, lang) {
-  if (matchesMoney(line, SET_COLUMN) || ENTRIES_MUTATION.test(line)) return true;
-  const drizzleSet = DRIZZLE_SET.exec(line);
+function setsMoneyColumn(line) {
+  const starts = [...line.matchAll(SET_KEYWORD)].map((m) => ({ from: m.index + m[0].length, at: m.index }));
+  for (const [k, { from }] of starts.entries()) {
+    let rest = line.slice(from, k + 1 < starts.length ? starts[k + 1].at : line.length);
+    const end = SET_END.exec(rest);
+    if (end) rest = rest.slice(0, end.index);
+    let depth = 0;
+    let piece = "";
+    const pieces = [];
+    for (const ch of rest) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth = Math.max(0, depth - 1);
+      if (ch === "," && depth === 0) {
+        pieces.push(piece);
+        piece = "";
+      } else piece += ch;
+    }
+    pieces.push(piece);
+    if (pieces.some((p) => matchesMoney(p, SET_TARGET))) return true;
+  }
+  return false;
+}
+function selfAssignsMoney(code) {
+  for (const m of code.matchAll(SELF_ASSIGN)) if (isMoneyIdentifier(m[2])) return true;
+  return false;
+}
+function isMutableBalance(line, code, lang) {
+  if (setsMoneyColumn(line) || ENTRIES_MUTATION.test(line)) return true;
+  const drizzleSet = DRIZZLE_SET.exec(code);
   if (drizzleSet && [...drizzleSet[1].matchAll(new RegExp(String.raw`${ID}\s*:`, "g"))].some((m) => isMoneyIdentifier(m[1]))) return true;
-  if (lang === "ts" && matchesMoney(line, COMPOUND_ON_STATE)) return true;
+  if (lang === "ts") {
+    if (matchesMoney(code, COMPOUND_ON_STATE) || selfAssignsMoney(code)) return true;
+    if (matchesMoney(code, PRISMA_ATOMIC) || matchesMoney(line, KNEX_ATOMIC)) return true;
+  }
   const sqlCol = BALANCE_COLUMN_SQL.exec(line);
   if (sqlCol && isBalanceName(sqlCol[1]) && !/\bAS\b|\bSELECT\b|\bsum\s*\(/i.test(line)) return true;
   const drizzleCol = BALANCE_COLUMN_DRIZZLE.exec(line);
   return drizzleCol !== null && isBalanceName(drizzleCol[1]);
 }
 var isSignatureCompare = (line) => SIGNATURE_COMPARE.some((re) => re.test(line)) && !BENIGN_COMPARE.test(line) && !/timingSafeEqual/.test(line);
+function isMoneyCall(line, code) {
+  if (MONEY_FN_DEF.test(code)) return false;
+  if (LEDGER_CALL.test(line)) return true;
+  const verb = VERB_CALL.exec(code);
+  return verb !== null && hasMoneyIdentifierBesides(code, /* @__PURE__ */ new Set([verb[1]]));
+}
 function checkSource(src, options = {}) {
   const filename = options.filename ?? null;
   const lang = languageFor(filename);
   const originalLines = src.split("\n");
   const stripped = stripComments(src, lang);
   const lines = stripped.split("\n");
+  const codeLines = stripComments(src, lang, { blankStrings: true }).split("\n");
+  const statementOf = topLevelStatements(codeLines);
   const found = /* @__PURE__ */ new Map();
   const report = (rule, index) => {
     const key = `${index}:${rule}`;
@@ -30785,32 +30905,56 @@ function checkSource(src, options = {}) {
     const excerpt = (originalLines[index] ?? "").trim().slice(0, MAX_EXCERPT);
     found.set(key, { rule, line: index + 1, excerpt, message: r.message, fix: r.fix });
   };
-  const isWebhookHandler = (/webhook/i.test(stripped) || /webhook/i.test(filename ?? "")) && BODY_READ.test(stripped);
-  const hasIdempotency = MENTIONS_IDEMPOTENCY.test(stripped);
-  const hasVerifier = VERIFIER.test(stripped);
-  const hasTransaction = TRANSACTION.test(stripped);
-  const hasRefundCap = REFUND_CAP.test(stripped);
+  const statements = /* @__PURE__ */ new Map();
   lines.forEach((line, i) => {
-    if (isFloatMoney(line, lang)) report("float-money", i);
-    if (isMutableBalance(line, lang)) report("mutable-balance", i);
+    if (!/\S/.test(line)) return;
+    const s = statementOf[i];
+    const st = statements.get(s) ?? { code: "", text: "", lines: [] };
+    st.code += `${codeLines[i]}
+`;
+    st.text += `${line}
+`;
+    st.lines.push(i);
+    statements.set(s, st);
+  });
+  const statementAt = (i) => statements.get(statementOf[i]);
+  const webhookFile = /webhook/i.test(stripped) || /webhook/i.test(filename ?? "");
+  const isHandler = (st) => BODY_READ.test(st.code) && (webhookFile || ROUTE_HANDLER.test(st.text) && (HOOK_PATH.test(st.text) || PAYMENT_STATE_CHANGE.test(st.text)));
+  const handlers = new Set([...statements].filter(([, st]) => isHandler(st)).map(([k]) => k));
+  const setupVerifies = [...statements].some(([k, st]) => !handlers.has(k) && VERIFIER_CALL.test(st.code));
+  const blank2 = lines.map((l) => !/\S/.test(l));
+  lines.forEach((line, i) => {
+    if (blank2[i]) return;
+    const code = codeLines[i];
+    if (isFloatMoney(line, code, lang)) report("float-money", i);
+    if (isMutableBalance(line, code, lang)) report("mutable-balance", i);
     if (lang === "ts" && isSignatureCompare(line)) report("unverified-webhook", i);
   });
-  if (!hasIdempotency && !isWebhookHandler) {
-    const i = lines.findIndex((l) => MONEY_CALL.test(l) && !MONEY_FN_DEF.test(l));
-    if (i >= 0) report("missing-idempotency-key", i);
+  lines.forEach((line, i) => {
+    if (blank2[i] || handlers.has(statementOf[i]) || !isMoneyCall(line, codeLines[i])) return;
+    if (!MENTIONS_IDEMPOTENCY.test(statementAt(i).code)) report("missing-idempotency-key", i);
+  });
+  for (const k of handlers) {
+    const st = statements.get(k);
+    if (setupVerifies || VERIFIER_CALL.test(st.code)) continue;
+    const i = st.lines.find((j) => BODY_READ.test(codeLines[j]));
+    if (i !== void 0) report("unverified-webhook", i);
   }
-  if (isWebhookHandler && !hasVerifier) {
-    const i = lines.findIndex((l) => BODY_READ.test(l));
-    if (i >= 0) report("unverified-webhook", i);
-  }
-  if (!hasTransaction) {
-    const writes = lines.flatMap((l, i) => WRITE.test(l) && !MONEY_FN_DEF.test(l) ? [i] : []);
-    if (writes.length >= 2) report("write-outside-transaction", writes[1]);
-  }
-  if (!hasRefundCap) {
-    const i = lines.findIndex((l) => REFUND_KIND.test(l) || /refund/i.test(l) && WRITE_ON_LINE.test(l));
-    if (i >= 0) report("refund-over-capture", i);
-  }
+  const loose = lines.flatMap(
+    (l, i) => !blank2[i] && WRITE.test(l) && !MONEY_FN_DEF.test(codeLines[i]) && !ON_TRANSACTION.test(codeLines[i]) && !OPENS_TRANSACTION.test(statementAt(i).text) ? [i] : []
+  );
+  if (loose.length >= 2) report("write-outside-transaction", loose[1]);
+  const capped = /* @__PURE__ */ new Map();
+  lines.forEach((line, i) => {
+    if (blank2[i]) return;
+    if (!(REFUND_KIND.test(line) || /refund/i.test(codeLines[i]) && WRITE_ON_LINE.test(line))) return;
+    const s = statementOf[i];
+    if (!capped.has(s)) capped.set(s, REFUND_CAP.test(statementAt(i).code));
+    if (!capped.get(s)) {
+      report("refund-over-capture", i);
+      capped.set(s, true);
+    }
+  });
   return [...found.values()].sort((a, b) => a.line - b.line || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0));
 }
 function summarize(violations) {
@@ -30846,10 +30990,27 @@ function findMarkedAncestor(start) {
     dir = parent;
   }
 }
-function findWorkspaceRoot({ env, cwd, serverDir }) {
-  const fromEnv = env.OSSUARY_WORKSPACE;
-  const chosen = (fromEnv && isDir(path.resolve(cwd, fromEnv)) ? path.resolve(cwd, fromEnv) : null) ?? findMarkedAncestor(cwd) ?? (serverDir ? findMarkedAncestor(serverDir) : null) ?? cwd;
-  return realpathSync(chosen);
+var envDir = (env, cwd) => {
+  const v = env.OSSUARY_WORKSPACE;
+  return v && isDir(path.resolve(cwd, v)) ? path.resolve(cwd, v) : null;
+};
+function findWorkspaceRoot({ env, cwd }) {
+  return realpathSync(envDir(env, cwd) ?? findMarkedAncestor(cwd) ?? cwd);
+}
+var POLTERGEIST_MARKER = "packages/core/src/poltergeist/cli.ts";
+function findAncestorWith(start, marker) {
+  let dir = path.resolve(start);
+  for (; ; ) {
+    if (isFile(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+function findPoltergeistRoot({ env, cwd, serverDir }) {
+  const fromEnv = envDir(env, cwd);
+  const chosen = fromEnv ? isFile(path.join(fromEnv, POLTERGEIST_MARKER)) ? fromEnv : null : findAncestorWith(cwd, POLTERGEIST_MARKER) ?? (serverDir ? findAncestorWith(serverDir, POLTERGEIST_MARKER) : null);
+  return chosen === null ? null : realpathSync(chosen);
 }
 var WINDOWS_ABSOLUTE = /^(?:[a-zA-Z]:|[\\/]{2})/;
 function isInside(root, child) {
@@ -30912,7 +31073,12 @@ async function checkMoneyCode(input2, ctx) {
     const violations = checkSource(text, { filename: name });
     return ok({ source, clean: violations.length === 0, violations, summary: summarize(violations), note: CHECKER_NOTE });
   };
-  if (code !== void 0) return done({ kind: "snippet", filename: filename ?? null }, code, filename ?? null);
+  if (code !== void 0) {
+    if (filename !== void 0 && !CHECKED_EXTENSIONS.some((ext) => filename.toLowerCase().endsWith(ext))) {
+      return fail("unsupported_file_type", `${filename}: only ${CHECKED_EXTENSIONS.join(", ")} files are checked`);
+    }
+    return done({ kind: "snippet", filename: filename ?? null }, code, filename ?? null);
+  }
   const resolved = resolveInside(ctx.workspaceRoot, p);
   if (!resolved.ok) return resolved;
   const real = resolved.data;
@@ -30942,7 +31108,7 @@ async function explainRule(input2, _ctx) {
 }
 
 // src/tools/runPoltergeist.ts
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { statSync as statSync3 } from "node:fs";
 import { createRequire } from "node:module";
 import path2 from "node:path";
@@ -30989,32 +31155,75 @@ function planPoltergeistRun(input2, workspaceRoot) {
     cwd: coreDir
   });
 }
-var execFileRunner = ({ file: file2, args, cwd, timeoutMs }) => new Promise((resolve) => {
-  execFile(
-    file2,
-    [...args],
-    { cwd, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: MAX_BUFFER, windowsHide: true, shell: false, encoding: "utf8" },
-    (error62, stdout, stderr) => {
-      const e = error62;
-      const timedOut = e !== null && e.killed === true && e.signal === "SIGKILL";
-      const exitCode = e === null ? 0 : typeof e.code === "number" ? e.code : null;
-      resolve({ exitCode, stdout: String(stdout), stderr: e && typeof e.code === "string" && !stderr ? e.message : String(stderr), timedOut });
+function killTree(pid) {
+  try {
+    if (process.platform === "win32") {
+      spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    } else {
+      process.kill(-pid, "SIGKILL");
     }
-  );
+  } catch {
+  }
+}
+var execFileRunner = ({ file: file2, args, cwd, timeoutMs }) => new Promise((resolve) => {
+  const child = spawn(file2, [...args], { cwd, detached: true, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const out = [];
+  const err = [];
+  let size = 0;
+  let timedOut = false;
+  let overflow = false;
+  let settled = false;
+  const stop = () => child.pid !== void 0 && killTree(child.pid);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop();
+  }, timeoutMs);
+  const collect = (into) => (d) => {
+    size += d.length;
+    if (size > MAX_BUFFER) {
+      if (!overflow) stop();
+      overflow = true;
+      return;
+    }
+    into.push(d);
+  };
+  child.stdout.on("data", collect(out));
+  child.stderr.on("data", collect(err));
+  const finish = (exitCode, spawnError) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    const stderr = spawnError ? spawnError.message : overflow ? `output exceeded ${MAX_BUFFER} bytes` : Buffer.concat(err).toString("utf8");
+    resolve({ exitCode: timedOut || overflow ? null : exitCode, stdout: Buffer.concat(out).toString("utf8"), stderr, timedOut });
+  };
+  child.on("error", (e) => finish(null, e));
+  child.on("close", (code) => finish(code));
 });
+var INT = /^-?\d+$/;
 function asDriftReport(v) {
   if (typeof v !== "object" || v === null) return null;
   const r = v;
   const drift = r.drift;
-  if (r.schema !== "ossuary/poltergeist-report" || r.version !== 1) return null;
-  if (typeof drift !== "object" || drift === null || typeof drift.total !== "string" || !/^-?\d+$/.test(drift.total)) return null;
+  if (r.schema !== "ossuary/poltergeist-report" || r.version !== 1 && r.version !== 2) return null;
+  if (typeof drift !== "object" || drift === null) return null;
+  for (const k of ["total", "lost", "conjured"]) if (typeof drift[k] !== "string" || !INT.test(drift[k])) return null;
+  if (r.version === 2 && (typeof drift.gross !== "string" || !INT.test(drift.gross))) return null;
+  const accounts = drift.accounts;
+  if (!Array.isArray(accounts) || !accounts.every((a) => typeof a?.account === "string" && typeof a?.drift === "string" && INT.test(a.drift))) return null;
   if (!Array.isArray(r.faults) || !r.faults.every((f) => typeof f?.id === "string" && typeof f?.drifted === "number")) return null;
+  if (r.drifted !== void 0 && !Array.isArray(r.drifted)) return null;
   if (typeof r.asset !== "string" || typeof r.decimals !== "number") return null;
   return v;
 }
 var tail = (s) => s.length > MAX_STDERR ? s.slice(s.length - MAX_STDERR) : s;
 async function runPoltergeist(input2, ctx) {
-  const plan = planPoltergeistRun(input2, ctx.workspaceRoot);
+  const root = ctx.poltergeistRoot === void 0 ? ctx.workspaceRoot : ctx.poltergeistRoot;
+  if (root === null) {
+    const opts = parsePoltergeistInput(input2);
+    if (!opts.ok) return opts;
+    return fail("poltergeist_unavailable", `${CLI_RELATIVE} was not found: start the server inside the Ossuary repository or set OSSUARY_WORKSPACE to it`);
+  }
+  const plan = planPoltergeistRun(input2, root);
   if (!plan.ok) return plan;
   const { seed, events, target } = parsePoltergeistInput(input2).data;
   const run = await (ctx.runner ?? execFileRunner)({ ...plan.data, timeoutMs: TIMEOUT_MS });
@@ -31029,8 +31238,12 @@ async function runPoltergeist(input2, ctx) {
     return fail("poltergeist_failed", `poltergeist printed something that is not JSON: ${tail(run.stdout.trim()).slice(0, 200)}`);
   }
   const report = asDriftReport(parsed);
-  if (!report) return fail("poltergeist_failed", "poltergeist output is not an ossuary/poltergeist-report version 1");
+  if (!report) return fail("poltergeist_failed", "poltergeist output is not an ossuary/poltergeist-report version 1 or 2");
+  const { drift } = report;
   const driftedFaults = report.faults.filter((f) => f.drifted > 0).map((f) => f.id);
+  const driftedAccounts = drift.accounts.filter((a) => BigInt(a.drift) !== 0n).map((a) => a.account);
+  const driftGross = drift.gross ?? (BigInt(drift.lost) + BigInt(drift.conjured)).toString();
+  const drifted = BigInt(drift.total) !== 0n || BigInt(driftGross) !== 0n || driftedAccounts.length > 0 || driftedFaults.length > 0 || (report.drifted?.length ?? 0) > 0;
   return ok({
     summary: {
       target,
@@ -31038,8 +31251,12 @@ async function runPoltergeist(input2, ctx) {
       events,
       asset: report.asset,
       decimals: report.decimals,
-      driftTotal: report.drift.total,
-      drifted: report.drift.total !== "0" || driftedFaults.length > 0,
+      driftTotal: drift.total,
+      driftGross,
+      lost: drift.lost,
+      conjured: drift.conjured,
+      driftedAccounts,
+      drifted,
       driftedFaults
     },
     report: parsed
@@ -31051,6 +31268,7 @@ var SERVER_NAME = "ossuary";
 var SERVER_VERSION = "0.1.0";
 var inputSchema = (shape) => external_exports.toJSONSchema(external_exports.object(shape).strict(), { io: "input", target: "draft-7" });
 var READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+var RUNS_WORKSPACE_CODE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 var TOOLS = [
   {
     tool: {
@@ -31066,9 +31284,9 @@ var TOOLS = [
     tool: {
       name: "ossuary_run_poltergeist",
       title: "Run the poltergeist",
-      description: `Throw a seeded storm of duplicate, replayed, out-of-order, racing and crashing payment events at Ossuary (target ossuary) or at the vibe-coded Vibe Pay twin (target twin) and return the drift report. Amounts are integer minor-unit strings. Up to ${MAX_EVENTS} events; runs on in-memory Postgres with no network, and the same seed always gives the same report.`,
+      description: `Throw a seeded storm of duplicate, replayed, out-of-order, racing and crashing payment events at Ossuary (target ossuary) or at the vibe-coded Vibe Pay twin (target twin) and return the drift report. Amounts are integer minor-unit strings. Up to ${MAX_EVENTS} events. Runs packages/core/src/poltergeist/cli.ts from the Ossuary repository in a child process (node with tsx, no shell); that CLI uses in-memory Postgres and no network, and the same seed gives the same report.`,
       inputSchema: inputSchema(runPoltergeistShape),
-      annotations: { ...READ_ONLY, idempotentHint: true }
+      annotations: RUNS_WORKSPACE_CODE
     },
     run: runPoltergeist
   },
@@ -31108,15 +31326,15 @@ function createServer(ctx) {
   return server;
 }
 async function main() {
-  const workspaceRoot = findWorkspaceRoot({
-    env: process.env,
-    cwd: process.cwd(),
-    serverDir: path3.dirname(fileURLToPath(import.meta.url))
-  });
-  const server = createServer({ workspaceRoot });
+  const where = { env: process.env, cwd: process.cwd(), serverDir: path3.dirname(fileURLToPath(import.meta.url)) };
+  const workspaceRoot = findWorkspaceRoot(where);
+  const poltergeistRoot = findPoltergeistRoot(where);
+  const server = createServer({ workspaceRoot, poltergeistRoot });
   await server.connect(new StdioServerTransport());
-  process.stderr.write(`ossuary MCP server ${SERVER_VERSION} ready; workspace ${workspaceRoot}
-`);
+  process.stderr.write(
+    `ossuary MCP server ${SERVER_VERSION} ready; workspace ${workspaceRoot}; poltergeist ${poltergeistRoot ?? "unavailable (no Ossuary repository found)"}
+`
+  );
 }
 var invokedDirectly = (() => {
   try {

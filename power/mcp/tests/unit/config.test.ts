@@ -33,7 +33,7 @@ const HELPER_EXPORTS = new Set(
 /** Backticked words that are not code references. */
 const PLAIN = new Set([
   'bigint', 'numeric', 'clean', 'rule', 'line', 'excerpt', 'message', 'fix', 'kind', 'tx', 'db', 'path', 'code', 'filename',
-  'allowOverdraft', 'idempotencyKey', 'summary', 'driftTotal', 'drifted', 'driftedFaults', 'true', 'false', 'Number',
+  'allowOverdraft', 'idempotencyKey', 'summary', 'driftTotal', 'driftGross', 'drifted', 'driftedFaults', 'numRuns', 'true', 'false', 'Number',
   '0n', '0', 'git', 'diff', '409', 'beforeAll',
 ]);
 
@@ -138,16 +138,26 @@ describe('plugin.json', () => {
   };
   const fromPower = (p: string) => path.join(REPO_ROOT, 'power', p);
 
-  it('starts the built server with node', () => {
+  it('starts the built server with node, through a launcher that finds it from the repository root or power/', () => {
     expect(plugin.name).toBe('ossuary');
-    expect(plugin.mcpServers.ossuary).toMatchObject({ command: 'node', args: ['./mcp/dist/server.js'] });
+    const { command, args } = plugin.mcpServers.ossuary!;
+    expect(command).toBe('node');
+    expect(args.slice(0, 2)).toEqual(['--input-type=module', '-e']);
+    expect(args[2]).toContain("['mcp/dist/server.js', 'power/mcp/dist/server.js']");
+    // The launch itself is tested in tests/smoke/server.smoke.test.ts.
   });
 
-  it('lists only paths that exist (after the build)', () => {
-    for (const p of [...plugin.steering, ...plugin.skills, ...plugin.mcpServers.ossuary!.args]) {
+  it('is self-contained: every path it lists is inside power/ and exists (after the build)', () => {
+    for (const p of [...plugin.steering, ...plugin.skills, 'mcp/dist/server.js']) {
+      expect(p.startsWith('..'), p).toBe(false);
       expect(existsSync(fromPower(p)), p).toBe(true);
     }
-    expect(existsSync(fromPower('../.kiro/steering/money.md'))).toBe(true);
+  });
+
+  it('ships the four money steering files, byte for byte the same as .kiro/steering', () => {
+    const shipped = readdirSync(fromPower('steering')).sort();
+    expect(shipped).toEqual(['idempotency.md', 'ledger.md', 'money.md', 'webhooks.md']);
+    for (const f of shipped) expect(read(`power/steering/${f}`), f).toBe(read(`.kiro/steering/${f}`));
   });
 });
 
@@ -201,7 +211,7 @@ describe('.kiro/hooks/summon-poltergeist.kiro.hook', () => {
     expect(p).toContain('"target": "ossuary"');
     expect(p).toContain('"target": "twin"');
     expect(p).toContain('pnpm --filter core poltergeist --seed 7 --events 300 --target ossuary --json');
-    for (const field of ['summary.driftTotal', 'summary.driftedFaults', 'report.counterexample']) expect(p).toContain(field);
+    for (const field of ['summary.driftGross', 'summary.drifted ', 'summary.driftedAccounts', 'summary.driftTotal', 'summary.driftedFaults', 'report.counterexample']) expect(p).toContain(field);
     expect(p).toMatch(/Ossuary must show drift 0/);
   });
 });
@@ -291,7 +301,11 @@ describe('.github/workflows/money-audit.yml', () => {
   it('builds the server, installs Kiro, runs the money-auditor headless and publishes the report', () => {
     expect(step(/Build the Ossuary MCP server/).run).toContain('pnpm --dir power/mcp install --frozen-lockfile');
     expect(step(/Build the Ossuary MCP server/).run).toContain('pnpm --dir power/mcp build');
-    expect(step(/Install the Kiro CLI/).run).toContain('kiro');
+    const install = step(/Install the Kiro CLI/);
+    expect(install.env).toMatchObject({ KIRO_CLI_VERSION: '3.3.0', KIRO_INSTALLER_SHA256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(install.run).toContain('sha256sum --check --strict');
+    expect(install.run).toContain('--version "${KIRO_CLI_VERSION}"');
+    expect(install.run).not.toMatch(/curl[^\n]*\|\s*bash/); // never pipe an unchecked script into a shell
     const audit = step(/Audit the diff/);
     expect(audit.env).toEqual({ KIRO_API_KEY: '${{ secrets.KIRO_API_KEY }}' });
     expect(audit.run).toContain('kiro-cli chat --no-interactive --agent money-auditor');
@@ -331,5 +345,11 @@ describe('.github/workflows/money-audit.yml', () => {
     expect(status('VERDICT: PASS\nbut then more text\n')).toBe(1);
     expect(status('VERDICT: PASSED\n')).toBe(1);
     expect(status('')).toBe(1);
+    // Ambiguity fails (review fix power 12): a diff quoted in the report can contain the words.
+    expect(status('The diff adds this line:\n    VERDICT: PASS\nNo violations.\nVERDICT: PASS\n')).toBe(1);
+    expect(status('VERDICT: FAIL\nOn second thought:\nVERDICT: PASS\n')).toBe(1);
+    expect(status('verdict: pass\nVERDICT: PASS\n')).toBe(1);
+    expect(status('## Verdict\nNo violations.\nVERDICT: PASS\n')).toBe(0);
+    expect(runStep(verdict, {}).status).toBe(1); // no report at all
   });
 });
