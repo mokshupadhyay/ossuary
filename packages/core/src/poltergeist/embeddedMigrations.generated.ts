@@ -84,4 +84,25 @@ export const EMBEDDED_MIGRATIONS: readonly MigrationMeta[] = [
       "\nCREATE INDEX \"outbox_due_idx\" ON \"outbox_messages\" USING btree (\"status\",\"next_attempt_at\");"
     ],
   },
+  {
+    folderMillis: 1795376241676,
+    bps: true,
+    hash: "6524f598abb7d5c4cad76786d8ddb25765e2c4d4de55c18a21739810f53cd87e",
+    sql: [
+      "ALTER TYPE \"public\".\"payment_status\" ADD VALUE 'partially_refunded' BEFORE 'refunded';"
+    ],
+  },
+  {
+    folderMillis: 1795376241974,
+    bps: true,
+    hash: "5ae1fa83bdc527ed304e1e3cc5a563e108676c9506ee7e112a115eff1cfe48f3",
+    sql: [
+      "ALTER TABLE \"outbox_messages\" ADD COLUMN \"seq\" bigint NOT NULL GENERATED ALWAYS AS IDENTITY (sequence name \"outbox_messages_seq_seq\" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1);",
+      "\nALTER TABLE \"outbox_messages\" ADD COLUMN \"payment_id\" uuid;",
+      "\nUPDATE \"outbox_messages\" SET \"payment_id\" = (\"payload\"->>'paymentId')::uuid;",
+      "\nALTER TABLE \"outbox_messages\" ALTER COLUMN \"payment_id\" SET NOT NULL;",
+      "\nCREATE INDEX \"outbox_payment_seq_idx\" ON \"outbox_messages\" USING btree (\"payment_id\",\"seq\");",
+      "\nALTER TABLE \"outbox_messages\" ADD CONSTRAINT \"outbox_messages_seq_unique\" UNIQUE(\"seq\");\n"
+    ],
+  },
 ];

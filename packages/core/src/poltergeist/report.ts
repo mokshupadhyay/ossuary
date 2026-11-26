@@ -12,7 +12,8 @@ import { MEMBERS, unitToJsonValue, type Storm, type Unit } from './storm.js';
  */
 
 export const REPORT_SCHEMA = 'ossuary/poltergeist-report' as const;
-export const REPORT_VERSION = 1 as const;
+/** 2: `drift.gross` (lost + conjured) added; it is the headline figure. */
+export const REPORT_VERSION = 2 as const;
 
 export type Target = 'ossuary' | 'twin';
 
@@ -71,7 +72,8 @@ export interface PoltergeistReport {
   events: { planned: number; attempts: number; retries: number; crashes: number };
   faults: FaultSummary[];
   honest: { units: number; deliveries: number; drift: DriftJson };
-  drift: DriftJson & { conjured: string; lost: string; doubleCreditedMembers: number };
+  /** `total` is the signed net; `gross` = lost + conjured is the headline. */
+  drift: DriftJson & { gross: string; conjured: string; lost: string; doubleCreditedMembers: number };
   settleDrift: DriftJson;
   fractionalBalances: { account: string; value: string }[];
   blocked: BlockedGhost[];
@@ -185,6 +187,7 @@ export function buildReport(run: RunRecord): PoltergeistReport {
     },
     drift: {
       ...driftJson(run.final),
+      gross: run.final.gross.toString(),
       conjured: run.final.conjured.toString(),
       lost: run.final.lost.toString(),
       doubleCreditedMembers: run.final.doubleCreditedMembers,

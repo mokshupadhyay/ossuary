@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { and, asc, eq, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { outboxMessages } from '../schema/index.js';
 import type { Clock } from '../webhooks/verify.js';
@@ -42,6 +43,7 @@ export interface OutboxRunResult {
 }
 
 const MAX_ERROR_CHARS = 1000;
+const earlier = alias(outboxMessages, 'earlier');
 
 function positiveInt(name: string, value: number): number {
   if (!Number.isInteger(value) || value < 1) throw new RangeError(`outbox config: ${name} must be an integer >= 1`);
@@ -73,6 +75,12 @@ interface Claimed {
  * Sends are at-least-once: the same idempotency key is passed on every attempt,
  * and a message whose lease expired is claimed and sent again. Rows are never
  * deleted.
+ *
+ * Per-payment order: messages for one payment are delivered in creation order
+ * (`seq`). A message is not claimed while an earlier message for the same
+ * payment is still `pending` (due, leased or waiting to be retried), so a
+ * `payment.refunded` never goes out before its `payment.captured`. A `dead`
+ * earlier message no longer holds the later ones back.
  */
 export async function runOutboxOnce(db: Db, config: OutboxConfig): Promise<OutboxRunResult> {
   const batchSize = positiveInt('batchSize', config.batchSize ?? 50);
@@ -102,9 +110,21 @@ export async function runOutboxOnce(db: Db, config: OutboxConfig): Promise<Outbo
           eq(outboxMessages.status, 'pending'),
           lte(outboxMessages.nextAttemptAt, claimNow),
           or(isNull(outboxMessages.leaseUntil), lte(outboxMessages.leaseUntil, claimNow)),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(earlier)
+              .where(
+                and(
+                  eq(earlier.paymentId, outboxMessages.paymentId),
+                  lt(earlier.seq, outboxMessages.seq),
+                  eq(earlier.status, 'pending'),
+                ),
+              ),
+          ),
         ),
       )
-      .orderBy(asc(outboxMessages.nextAttemptAt), asc(outboxMessages.id))
+      .orderBy(asc(outboxMessages.nextAttemptAt), asc(outboxMessages.seq))
       .limit(batchSize)
       .for('update', { skipLocked: true });
 

@@ -8,7 +8,9 @@ import { MEMBERS, type MemberRef, type TruthEffect } from './storm.js';
  *   expected member m = paid out to m
  *
  * Positive drift is lost money; negative is conjured money. The total is the
- * sum over accounts, which is money in − money out − money held.
+ * signed sum over accounts, which is money in − money out − money held. It nets
+ * lost against conjured, so a double payout (pot short by x, member over by x)
+ * totals 0. `gross` = lost + conjured is the headline damage figure.
  */
 
 export interface Truth {
@@ -38,6 +40,8 @@ export interface DriftDelta {
 export interface Drift extends DriftDelta {
   readonly conjured: bigint;
   readonly lost: bigint;
+  /** lost + conjured: every unit that is somewhere it should not be. Never nets to 0 unless every account is 0. */
+  readonly gross: bigint;
   readonly doubleCreditedMembers: number;
 }
 
@@ -88,7 +92,7 @@ export function measureDrift(truth: Truth, snapshot: RefSnapshot): Drift {
     if (r.member && r.reported > r.expected) doubleCreditedMembers += 1;
     return { account: r.account, drift };
   });
-  return { accounts, total, conjured, lost, doubleCreditedMembers };
+  return { accounts, total, conjured, lost, gross: lost + conjured, doubleCreditedMembers };
 }
 
 /** Per-account change from `before` to `after`. Accounts missing on one side count as 0. */

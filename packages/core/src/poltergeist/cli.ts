@@ -84,7 +84,8 @@ export function summarize(r: PoltergeistReport): string {
   const drift = (d: DriftJson) => `${amt(d.total)} ${r.asset}`;
   const lines = [
     `Poltergeist vs ${r.target} · seed ${r.seed} · ${r.size} events · generator ${r.generator}`,
-    `Drift: ${drift(r.drift)}   conjured ${amt(r.drift.conjured)}   lost ${amt(r.drift.lost)}   double-credited members ${r.drift.doubleCreditedMembers}`,
+    // Headline: gross (lost + conjured). The signed net hides a double payout, so it is shown only beside it.
+    `Drift: ${amt(r.drift.gross)} ${r.asset} (lost ${amt(r.drift.lost)} + conjured ${amt(r.drift.conjured)}; net ${amt(r.drift.total)})   double-credited members ${r.drift.doubleCreditedMembers}`,
     `Deliveries: ${r.events.planned} planned, ${r.events.attempts} attempts, ${r.events.retries} retries, ${r.events.crashes} crashes`,
   ];
   const width = Math.max(...FAULTS.map((f) => f.id.length));

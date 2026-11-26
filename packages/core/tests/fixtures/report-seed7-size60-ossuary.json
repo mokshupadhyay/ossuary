@@ -1,6 +1,6 @@
 {
   "schema": "ossuary/poltergeist-report",
-  "version": 1,
+  "version": 2,
   "generator": 1,
   "seed": 7,
   "size": 60,
@@ -373,6 +373,7 @@
         "drift": "0"
       }
     ],
+    "gross": "0",
     "conjured": "0",
     "lost": "0",
     "doubleCreditedMembers": 0

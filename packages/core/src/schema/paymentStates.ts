@@ -1,7 +1,7 @@
 import { pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { webhookEvents } from './webhookEvents.js';
 
-export const paymentStatus = pgEnum('payment_status', ['pending', 'captured', 'refunded']);
+export const paymentStatus = pgEnum('payment_status', ['pending', 'captured', 'partially_refunded', 'refunded']);
 
 export const paymentStates = pgTable('payment_states', {
   paymentId: uuid('payment_id').primaryKey(),

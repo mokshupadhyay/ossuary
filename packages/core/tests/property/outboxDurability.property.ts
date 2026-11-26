@@ -52,8 +52,11 @@ import {
  *   more at the same instant before the clock moves (a probe). That probe is
  *   what exercises leases: a message claimed by the crashed run is still
  *   leased and must not be claimed again. Rounds are bounded by
- *   `messages × maxAttempts + 1`; probes only follow crashes and are capped
- *   separately so a broken worker fails instead of hanging.
+ *   `messages × (maxAttempts + 1) + 1`: one payment's messages are delivered
+ *   one after another (per-payment order), and a message whose every send
+ *   crashes uses maxAttempts claims plus one claim that marks it dead. Probes
+ *   only follow crashes and are capped separately so a broken worker fails
+ *   instead of hanging.
  *
  * `sent` is checked as "the receiver got it at least once" (an `ok` or
  * `crash-after-send` call with its key), which is what `sent` means
@@ -84,6 +87,7 @@ const S = {
   keyClaim: /^insert into "idempotency_records"/,
   keyDone: /^update "idempotency_records"/,
   paymentLock: /^select .* from "transactions" .*for update$/,
+  ledgerCapture: /^select .* from "transactions" where .* limit \$\d+$/,
   refundSums: /^select .* from "entries" inner join "transactions"/,
   accountLock: /^select .* from "accounts" .*for update$/,
   balances: /^select .* from "entries" where/,
@@ -102,12 +106,12 @@ const CAPTURE = [
 ];
 const REFUND_BODY = [
   S.savepoint, S.keyClaim, S.paymentLock, S.refundSums, ...POST, S.keyDone, S.release,
-  S.stateUpdate, S.inboxUpdate, S.outboxInsert,
+  S.refundSums, S.stateUpdate, S.inboxUpdate, S.outboxInsert,
 ];
 const CALIBRATION: Record<string, readonly RegExp[]> = {
   unknown: [S.inboxInsert, S.inboxUpdate],
   pending: [...PREFIX, S.stateUpdate],
-  parked: [...PREFIX, S.inboxUpdate],
+  parked: [...PREFIX, S.ledgerCapture, S.inboxUpdate],
   duplicate: [S.inboxInsert],
   capture: CAPTURE,
   refund: [...PREFIX, ...REFUND_BODY],
@@ -231,16 +235,23 @@ beforeAll(async () => {
 
   // Worker: one claim SELECT, one claim UPDATE per message, then one result
   // UPDATE per message outside the claim transaction. This also drains the
-  // calibration messages so the property starts with nothing pending.
+  // calibration messages so the property starts with nothing pending. Each
+  // payment's refund message waits for its capture message (per-payment order),
+  // so the first run sends the two captures and the second the two refunds.
   const pending = Number(
     (await db.execute(sql`select count(*)::int as n from outbox_messages where status = 'pending'`)).rows[0]!['n'],
   );
   expect(pending).toBe(4);
-  await calibrate(
-    crashing,
-    () => runOutboxOnce(crashing.db, { sender: async () => {}, clock }),
-    [S.claimSelect, ...Array(pending).fill(S.claimUpdate), ...Array(pending).fill(S.recordSent)],
-  );
+  for (let run = 0; run < 2; run++) {
+    await calibrate(
+      crashing,
+      () => runOutboxOnce(crashing.db, { sender: async () => {}, clock }),
+      [S.claimSelect, S.claimUpdate, S.claimUpdate, S.recordSent, S.recordSent],
+    );
+  }
+  expect(await db.execute(sql`select count(*)::int as n from outbox_messages where status = 'pending'`)).toMatchObject({
+    rows: [{ n: 0 }],
+  });
 });
 afterAll(async () => {
   await pdb.handle.close();
@@ -287,7 +298,7 @@ describe('Property 3: the outbox never loses an event across crashes', () => {
         // 2. Drive the worker until none of this case's messages is pending.
         const ours = () => db.select().from(outboxMessages).where(inArray(outboxMessages.eventId, eventIds));
         const messages = (await ours()).length;
-        const roundLimit = messages * MAX_ATTEMPTS + 1;
+        const roundLimit = messages * (MAX_ATTEMPTS + 1) + 1;
         const fake = fakeSender(script.script, { whenExhausted: script.whenExhausted, crash: () => crashing.armNext() });
         const cfg: OutboxConfig = {
           sender: fake.sender,

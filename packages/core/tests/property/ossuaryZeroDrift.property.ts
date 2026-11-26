@@ -42,21 +42,14 @@ describe('Property 2: Ossuary never drifts', () => {
         const r = await summon({ storm: generateStorm({ seed, size }), factory: dbs.factory('ossuary'), target: 'ossuary' });
         expect(r.drift.total).toBe('0');
         expect(r.drift.accounts.filter((a) => a.drift !== '0')).toEqual([]);
-        expect([r.drift.conjured, r.drift.lost, r.honest.drift.total, r.settleDrift.total]).toEqual(['0', '0', '0', '0']);
+        expect([r.drift.gross, r.drift.conjured, r.drift.lost, r.honest.drift.total, r.settleDrift.total]).toEqual(['0', '0', '0', '0', '0']);
         expect(r.drift.doubleCreditedMembers).toBe(0);
         expect(r.drifted).toEqual([]);
         expect(r.counterexample).toBeNull();
         expect(r.blocked).toHaveLength(r.faults.reduce((n, f) => n + f.ghosts, 0));
         expect(await globalEntrySum(dbs.ossuary.db)).toBe(0n);
       }),
-      {
-        ...runConfig(POLTERGEIST_RUNS.ossuaryZeroDrift),
-        // ~12 s alone, but ~4x slower while the rest of the suite shares the CPU. The
-        // shared 45 s bound interrupted it (as a failure) at 20 cases, so this property
-        // gets 100 s: still bounded, and below Vitest's 120 s test timeout.
-        interruptAfterTimeLimit: 100_000,
-        examples: [[7, 2000]],
-      },
+      { ...runConfig(POLTERGEIST_RUNS.ossuaryZeroDrift), examples: [[7, 2000]] },
     );
   });
 });

@@ -16,8 +16,13 @@
  * before reaching 3-6. Lock 3 rows all belong to the payment whose lock 2 is
  * already held, and are taken in `received_seq` order.
  *
- * pglite has one connection, so this ordering is argued here and is not
- * exercised by a concurrency test.
+ * PGlite has one connection and runs transactions one at a time, so the PGlite
+ * suite does not exercise this ordering. `tests/integration/postgresConcurrency.test.ts`
+ * (runs only with DATABASE_URL) checks on a real server that racing deliveries
+ * of one event apply once, that racing refunds on one payment serialise on the
+ * payment's transaction rows, and that one idempotency key is claimed once. It
+ * does not test deadlock freedom between webhook and plain ledger transactions;
+ * that rests on the argument above.
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -25,16 +30,25 @@ import type { Db, Tx } from '../db/client.js';
 import { claimOrReplay, completeKey } from '../ledger/idempotency.js';
 import { hashPayload } from '../ledger/hash.js';
 import { postTransaction } from '../ledger/postTransaction.js';
-import { refund } from '../ledger/refund.js';
-import { RefundCapExceededError } from '../errors/index.js';
+import { refund, refundableRemaining } from '../ledger/refund.js';
+import {
+  NormalBalanceViolationError,
+  PaymentNotFoundError,
+  RefundAllocationError,
+  RefundCapExceededError,
+} from '../errors/index.js';
 import type { OutboxPayload } from '../outbox/types.js';
-import { outboxMessages, paymentStates, webhookEvents } from '../schema/index.js';
+import { outboxMessages, paymentStates, transactions, webhookEvents } from '../schema/index.js';
 import { ledgerKeyFor, outboxKeyFor } from './keys.js';
 import type { InboxOutcome, WebhookConfig } from './handler.js';
 import type { ParsedEvent } from './parse.js';
 
-type PaymentStatus = 'pending' | 'captured' | 'refunded';
-const RANK: Record<PaymentStatus, number> = { pending: 0, captured: 1, refunded: 2 };
+type PaymentStatus = 'pending' | 'captured' | 'partially_refunded' | 'refunded';
+const RANK: Record<PaymentStatus, number> = { pending: 0, captured: 1, partially_refunded: 2, refunded: 3 };
+
+/** Inbox reason for a refund webhook whose payment was captured with postTransaction, not a webhook. */
+export const LEDGER_CAPTURED_REASON =
+  'payment was captured through the ledger API, not a webhook; refund it with refund()';
 
 /** Moves a payment's state forward only. A lower-ranked status never overwrites a higher one. */
 export function raisedStatus(current: PaymentStatus | null, next: PaymentStatus): PaymentStatus {
@@ -70,6 +84,7 @@ async function enqueue(
     id: randomUUID(),
     idempotencyKey: outboxKeyFor(payload.eventId, topic),
     eventId: payload.eventId,
+    paymentId: payload.paymentId,
     topic,
     payload,
     nextAttemptAt: new Date(cfg.clock.now()),
@@ -77,9 +92,30 @@ async function enqueue(
 }
 
 /**
+ * The inbox reason for a refund that cannot be applied for a money reason, or
+ * `null` for any other error (which must roll the whole event back, so the
+ * rail retries it). Every typed refund failure has a reason here.
+ */
+export function refundRejectionReason(e: unknown): string | null {
+  if (e instanceof RefundCapExceededError) return `refund exceeds remaining ${e.remaining}`;
+  if (e instanceof NormalBalanceViolationError) {
+    return `refund would take account ${e.accountId} past its normal balance (${e.balance}); the funds were already moved out`;
+  }
+  if (e instanceof RefundAllocationError) {
+    return `refund cannot be allocated: ${e.unallocated} of ${e.requested} not reversible on the ${e.side} side`;
+  }
+  if (e instanceof PaymentNotFoundError) return 'payment has no capture in the ledger';
+  return null;
+}
+
+/**
  * Applies a refund event (fresh or previously parked) against a captured
- * payment. A cap error rolls back only its savepoint and records the event as
- * rejected. Any other error propagates and rolls back the whole event.
+ * payment. A refund that cannot be applied for a money reason (over the cap,
+ * or the funds were already paid out, see `refundRejectionReason`) rolls back
+ * only its savepoint and is recorded as `rejected` with the reason: no money
+ * moves, no outbox message is written, and the handler answers 200 `rejected`,
+ * so the rail does not retry it. Any other error propagates and rolls back the
+ * whole event.
  */
 async function applyRefund(
   tx: Tx,
@@ -99,17 +135,18 @@ async function applyRefund(
       return response.transactionId;
     });
   } catch (e) {
-    if (e instanceof RefundCapExceededError) {
-      await setInbox(tx, eventId, 'rejected', `refund exceeds remaining ${e.remaining}`);
-      return 'rejected';
-    }
-    throw e;
+    const reason = refundRejectionReason(e);
+    if (reason === null) throw e;
+    await setInbox(tx, eventId, 'rejected', reason);
+    return 'rejected';
   }
 
-  // 'refunded' is the highest rank, so a successful refund always raises to it.
+  // Nothing left to refund: 'refunded' (the highest rank); otherwise 'partially_refunded'.
+  // Both rank above 'captured', and remaining only shrinks, so this only moves forward.
+  const left = await refundableRemaining(tx, paymentId);
   await tx
     .update(paymentStates)
-    .set({ status: 'refunded', updatedAt: sql`now()` })
+    .set({ status: left === 0n ? 'refunded' : 'partially_refunded', updatedAt: sql`now()` })
     .where(eq(paymentStates.paymentId, paymentId));
   await tx
     .update(webhookEvents)
@@ -254,6 +291,17 @@ export async function applyEvent(
       return applyCapture(tx, db, cfg, event, state);
     case 'payment.refunded': {
       if (state.capturedEventId === null) {
+        // Captured through the ledger API, not a webhook: no capture webhook is coming,
+        // so parking would wait forever. Reject with the reason instead.
+        const [apiCapture] = await tx
+          .select({ id: transactions.id })
+          .from(transactions)
+          .where(and(eq(transactions.paymentId, event.paymentId), eq(transactions.kind, 'capture')))
+          .limit(1);
+        if (apiCapture) {
+          await setInbox(tx, event.id, 'rejected', LEDGER_CAPTURED_REASON);
+          return 'rejected';
+        }
         await setInbox(tx, event.id, 'parked');
         return 'parked';
       }

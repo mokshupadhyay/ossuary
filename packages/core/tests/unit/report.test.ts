@@ -44,7 +44,7 @@ describe('buildReport / serializeReport', () => {
     ]);
     expect(r.schema).toBe(REPORT_SCHEMA);
     expect(r.version).toBe(REPORT_VERSION);
-    expect(REPORT_VERSION).toBe(1);
+    expect(REPORT_VERSION).toBe(2);
     expect(r.drift.accounts.map((a) => a.account)).toEqual(['pot', ...MEMBERS.map((m) => `member:${m}`)]);
     expect(r.faults.map((f) => f.id)).toEqual(FAULT_IDS);
     expect(Object.keys(r.faults[0]!)).toEqual(['id', 'name', 'ghosts', 'deliveries', 'blocked', 'drifted', 'drift']);

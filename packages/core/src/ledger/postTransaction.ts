@@ -10,11 +10,14 @@ import {
   UnbalancedTransactionError,
 } from '../errors/index.js';
 import { accounts, entries, transactions } from '../schema/index.js';
-import type { PostTransactionInput } from '../types/index.js';
+import type { PostTransactionInput, TransactionKind } from '../types/index.js';
 import { hashPayload } from './hash.js';
 import { claimOrReplay, completeKey, type StoredResponse } from './idempotency.js';
 
 export type PostTransactionResult = StoredResponse;
+
+/** Internal input: like PostTransactionInput, but any kind (refund included). */
+export type LedgerTransactionInput = Omit<PostTransactionInput, 'kind'> & { kind: TransactionKind };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KINDS: readonly string[] = ['capture', 'refund', 'transfer'];
@@ -89,7 +92,7 @@ async function enforceNormalBalances(
 async function writeTransaction(
   tx: Pick<Db, 'select' | 'insert'>,
   idempotencyKey: string,
-  kind: PostTransactionInput['kind'],
+  kind: TransactionKind,
   paymentId: string | null,
   normalized: readonly { accountId: string; amount: bigint }[],
 ): Promise<PostTransactionResult> {
@@ -119,9 +122,13 @@ async function writeTransaction(
  * the same database transaction. All validation runs before any DB call.
  * Zero-amount entries are allowed: they cannot unbalance a transaction.
  *
- * Optional `callerTx`: an open Drizzle transaction owned by the caller (used by
- * `refund`). In that mode this function does NOT open a transaction, claim the
- * key, hash the payload, resolve existing keys, or mark the record `completed`.
+ * `kind: 'refund'` is rejected with `InvalidFieldError('kind', ...)`: refunds
+ * go through `refund()` only, which locks the payment and enforces the refund
+ * cap. Allowing them here would let a caller refund more than was captured.
+ *
+ * Optional `callerTx`: an open Drizzle transaction owned by the caller. In that
+ * mode this function does NOT open a transaction, claim the key, hash the
+ * payload, resolve existing keys, or mark the record `completed`.
  * Contract: the caller must already have claimed `idempotencyKey` (a row in
  * `idempotency_records`) on the same `callerTx`, because `transactions.idempotency_key`
  * is a foreign key to it, and the caller is responsible for the request-hash
@@ -133,8 +140,24 @@ export async function postTransaction(
   input: PostTransactionInput,
   callerTx?: Tx,
 ): Promise<PostTransactionResult> {
+  if ((input as { kind?: unknown } | undefined)?.kind === 'refund') {
+    throw new InvalidFieldError('kind', 'refunds must use refund(), which enforces the refund cap');
+  }
+  return postLedgerTransaction(db, input, callerTx);
+}
+
+/**
+ * Internal: `postTransaction` without the refund-kind guard. Only `refund()`
+ * calls it with `kind: 'refund'`, after its cap check. Not exported from the
+ * package entry point.
+ */
+export async function postLedgerTransaction(
+  db: Db,
+  input: LedgerTransactionInput,
+  callerTx?: Tx,
+): Promise<PostTransactionResult> {
   const { idempotencyKey, entries: entryInputs, kind, paymentId } = (input ??
-    {}) as Partial<PostTransactionInput>;
+    {}) as Partial<LedgerTransactionInput>;
 
   if (idempotencyKey === undefined || idempotencyKey === null || idempotencyKey === '') {
     throw new MissingIdempotencyKeyError();

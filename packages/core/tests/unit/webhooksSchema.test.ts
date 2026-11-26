@@ -82,7 +82,7 @@ describe('webhook schema (live catalogs)', () => {
           WHERE t.typname = ${name} ORDER BY e.enumsortorder`)
       ).map((r) => r['enumlabel']);
     expect(await labels('webhook_event_status')).toEqual(['applied', 'parked', 'ignored', 'rejected']);
-    expect(await labels('payment_status')).toEqual(['pending', 'captured', 'refunded']);
+    expect(await labels('payment_status')).toEqual(['pending', 'captured', 'partially_refunded', 'refunded']);
     expect(await labels('outbox_status')).toEqual(['pending', 'sent', 'dead']);
   });
 
@@ -95,8 +95,8 @@ describe('webhook schema (live catalogs)', () => {
     await insertEvent(evId);
     await expect(
       db.execute(sql`
-        INSERT INTO outbox_messages (id, idempotency_key, event_id, topic, payload, status, next_attempt_at)
-        VALUES (${randomUUID()}, ${randomUUID()}, ${evId}, 't', '{}', 'bogus', now())`),
+        INSERT INTO outbox_messages (id, idempotency_key, event_id, payment_id, topic, payload, status, next_attempt_at)
+        VALUES (${randomUUID()}, ${randomUUID()}, ${evId}, ${randomUUID()}, 't', '{}', 'bogus', now())`),
     ).rejects.toThrow();
   });
 

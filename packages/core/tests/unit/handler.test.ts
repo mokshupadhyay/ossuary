@@ -354,13 +354,13 @@ describe('payment.refunded', () => {
   const stateOf = async (paymentId: string) =>
     (await db.select().from(paymentStates).where(eq(paymentStates.paymentId, paymentId)))[0]!;
 
-  it('a partial refund leaves the state refunded and the balances correct', async () => {
+  it('a partial refund leaves the state partially_refunded and the balances correct', async () => {
     const f = await fixture();
     const p = randomUUID();
     await send(f.handler, cap(p, '1000'));
     const r = ref(p, '400');
     expect((await send(f.handler, r)).body.outcome).toBe('applied');
-    expect((await stateOf(p)).status).toBe('refunded');
+    expect((await stateOf(p)).status).toBe('partially_refunded');
     expect(await bal(f.clearing)).toBe(600n);
     expect(await bal(f.revenue)).toBe(-600n);
     const row = await inbox(r.id);
@@ -398,7 +398,7 @@ describe('payment.refunded', () => {
     expect((await send(f.handler, c)).body.outcome).toBe('applied');
     expect((await inbox(r.id)).status).toBe('applied');
     expect((await inbox(r.id)).ledgerTransactionId).not.toBeNull();
-    expect((await stateOf(p)).status).toBe('refunded');
+    expect((await stateOf(p)).status).toBe('partially_refunded');
     expect(await bal(f.clearing)).toBe(700n);
     expect(await outboxFor(r.id)).toHaveLength(1);
     expect(await outboxFor(c.id)).toHaveLength(1);

@@ -36,6 +36,7 @@ const errorExports = [
   'MissingIdempotencyKeyError',
   'NormalBalanceViolationError',
   'PaymentNotFoundError',
+  'RefundAllocationError',
   'RefundCapExceededError',
   'UnbalancedTransactionError',
 ];
@@ -193,12 +194,16 @@ describe('end-to-end through the public entry point', () => {
     expect(await api.balance(db, clearing)).toBe(1000n + 600n - 250n);
     expect(await api.balance(db, revenue)).toBe(-(1000n + 600n - 250n));
 
-    // 4. The worker sends every message once, each with its idempotency key.
+    // 4. The worker sends every message once, each with its idempotency key. pB's refund is
+    //    held until pB's capture has been sent (per-payment order), so it goes in the second run.
     const calls: api.OutboxMessageToSend[] = [];
     const sender: api.Sender = async (m) => void calls.push(m);
     const run = await api.runOutboxOnce(db, { sender, clock });
-    expect(run).toEqual({ claimed: 3, sent: 3, failed: 0, dead: 0 });
-    expect(calls.map((c) => c.topic).sort()).toEqual(['payment.captured', 'payment.captured', 'payment.refunded']);
+    expect(run).toEqual({ claimed: 2, sent: 2, failed: 0, dead: 0 });
+    expect(calls.map((c) => c.topic)).toEqual(['payment.captured', 'payment.captured']);
+    expect(await api.runOutboxOnce(db, { sender, clock })).toEqual({ claimed: 1, sent: 1, failed: 0, dead: 0 });
+    expect(calls.map((c) => c.topic)).toEqual(['payment.captured', 'payment.captured', 'payment.refunded']);
+    expect(calls[2]!.payload.paymentId).toBe(pB);
     expect(new Set(calls.map((c) => c.idempotencyKey)).size).toBe(3);
     const stored = await handle.db.select().from(outboxMessages);
     expect(stored).toHaveLength(3);

@@ -194,7 +194,8 @@ describe('Ossuary adapter: crashes and defenses (design D5)', () => {
     /^insert into "webhook_events"/, /^insert into "payment_states"/, /^select .* from "payment_states" .*for update/,
     /^savepoint/, /^insert into "idempotency_records"/, /^select .* from "transactions" .*for update/, /^select .* from "entries" inner join/,
     /^select .* from "accounts" .*for update/, /^select .* from "entries"/, /^insert into "transactions"/, /^insert into "entries"/,
-    /^update "idempotency_records"/, /^release savepoint/, /^update "payment_states"/, /^update "webhook_events"/, /^insert into "outbox_messages"/,
+    /^update "idempotency_records"/, /^release savepoint/, /^select .* from "entries" inner join/, /^update "payment_states"/,
+    /^update "webhook_events"/, /^insert into "outbox_messages"/,
   ];
   const PAYOUT: readonly RegExp[] = [
     /^insert into "idempotency_records"/, /^select .* from "accounts" .*for update/, /^select .* from "entries"/,

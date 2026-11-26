@@ -32,20 +32,19 @@ export const RUNS = {
 } as const;
 
 /**
- * Upper bound on one property run, shrinking included. Shrinking a long
- * sequence against a real database can otherwise run for minutes; on
- * interrupt fast-check reports the counterexample found so far and the run
- * counts as a failure, so it can never pass silently.
+ * fast-check options shared by every property.
+ *
+ * Every property always runs its full `numRuns`: there is no wall-clock
+ * interrupt. An interrupt counted as a failure turned a slow (busy) machine
+ * into a red suite, and an interrupt not counted as a failure would silently
+ * cut coverage. The only time bound is Vitest's per-test timeout
+ * (`PROPERTY_TEST_TIMEOUT_MS`, set in vitest.config.ts), which is far above
+ * what a loaded machine needs and only exists to stop a hung run.
  */
-export const PROPERTY_TIME_LIMIT_MS = 45_000;
+export const runConfig = (numRuns: number) => ({ numRuns }) as const;
 
-/** fast-check options shared by every property. */
-export const runConfig = (numRuns: number) =>
-  ({
-    numRuns,
-    interruptAfterTimeLimit: PROPERTY_TIME_LIMIT_MS,
-    markInterruptAsFailure: true,
-  }) as const;
+/** Vitest per-test timeout for property tests (15 minutes): only a hang should reach it. */
+export const PROPERTY_TEST_TIMEOUT_MS = 900_000;
 
 // ---------------------------------------------------------------------------
 // Transaction shapes

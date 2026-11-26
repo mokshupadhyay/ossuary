@@ -43,6 +43,7 @@ function fakeSender(script: Array<'ok' | 'fail'> = []) {
 
 async function seed(over: Partial<typeof outboxMessages.$inferInsert> = {}) {
   const eventId = `evt_${randomUUID()}`;
+  const paymentId = randomUUID();
   await db.insert(webhookEvents).values({
     eventId,
     type: 'payment.captured',
@@ -57,8 +58,9 @@ async function seed(over: Partial<typeof outboxMessages.$inferInsert> = {}) {
     id,
     idempotencyKey: randomUUID(),
     eventId,
+    paymentId,
     topic: 'payment.captured',
-    payload: { eventId, paymentId: randomUUID(), ledgerTransactionId: randomUUID(), asset: 'USDC', amount: '1' },
+    payload: { eventId, paymentId, ledgerTransactionId: randomUUID(), asset: 'USDC', amount: '1' },
     nextAttemptAt: new Date(T0),
     ...over,
   });

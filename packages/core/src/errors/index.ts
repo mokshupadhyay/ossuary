@@ -75,6 +75,21 @@ export class RefundCapExceededError extends LedgerError {
   }
 }
 
+/**
+ * A refund could not be split across the payment's outstanding legs. With the
+ * cap computed from net movement this cannot happen for an amount within the
+ * cap; it is typed so that any caller (the webhook path included) can handle it.
+ */
+export class RefundAllocationError extends LedgerError {
+  constructor(
+    public readonly requested: bigint,
+    public readonly unallocated: bigint,
+    public readonly side: 'debit' | 'credit',
+  ) {
+    super(`Cannot allocate refund of ${requested}: ${unallocated} not reversible on the ${side} side`);
+  }
+}
+
 export class PaymentNotFoundError extends LedgerError {
   constructor(public readonly paymentId: string) {
     super(`No captured transactions found for payment: ${paymentId}`);

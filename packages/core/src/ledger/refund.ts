@@ -6,13 +6,14 @@ import {
   MissingFieldError,
   MissingIdempotencyKeyError,
   PaymentNotFoundError,
+  RefundAllocationError,
   RefundCapExceededError,
 } from '../errors/index.js';
 import { entries, transactions } from '../schema/index.js';
 import type { RefundInput } from '../types/index.js';
 import { hashPayload } from './hash.js';
 import { claimOrReplay, completeKey } from './idempotency.js';
-import { postTransaction, type PostTransactionResult } from './postTransaction.js';
+import { postLedgerTransaction, type PostTransactionResult } from './postTransaction.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,8 +34,9 @@ function assertUuid(field: string, value: unknown): asserts value is string {
  * - Accounts with outstanding < 0 are debited (positive entries), ascending
  *   by account id, each up to its absolute outstanding, until `amount` is used.
  * Zero legs are omitted. The result sums to 0n; nothing is rounded.
- * Throws if either side cannot absorb `amount` (inconsistent data), rather
- * than returning a partial reversal.
+ * Throws `RefundAllocationError` if either side cannot absorb `amount`, rather
+ * than returning a partial reversal. `refund()` caps `amount` at
+ * `refundableFrom(outstanding)`, so that cannot happen on its path.
  */
 export function allocateRefund(
   outstanding: ReadonlyMap<string, bigint>,
@@ -54,11 +56,7 @@ export function allocateRefund(
       legs.push({ accountId: id, amount: -sign * take });
       left -= take;
     }
-    if (left !== 0n) {
-      throw new Error(
-        `Cannot allocate refund of ${amount}: ${left} not reversible on the ${sign === 1n ? 'debit' : 'credit'} side`,
-      );
-    }
+    if (left !== 0n) throw new RefundAllocationError(amount, left, sign === 1n ? 'debit' : 'credit');
     return legs;
   };
 
@@ -153,32 +151,11 @@ async function refundOnTx(
     .for('update');
   if (!locked.some((t) => t.kind === 'capture')) throw new PaymentNotFoundError(pid);
 
-  // New statement after the locks: sees everything committed by prior lock holders.
-  const rows = await tx
-    .select({
-      kind: transactions.kind,
-      accountId: entries.accountId,
-      net: sql<string>`sum(${entries.amount})::text`,
-      positive: sql<string>`coalesce(sum(case when ${entries.amount} > 0 then ${entries.amount} else 0 end), 0)::text`,
-    })
-    .from(entries)
-    .innerJoin(transactions, eq(entries.transactionId, transactions.id))
-    .where(and(eq(transactions.paymentId, pid), inArray(transactions.kind, ['capture', 'refund'])))
-    .groupBy(transactions.kind, entries.accountId);
-
-  let captured = 0n;
-  let alreadyRefunded = 0n;
-  const outstanding = new Map<string, bigint>();
-  for (const r of rows) {
-    if (r.kind === 'capture') captured += BigInt(r.positive);
-    else alreadyRefunded += BigInt(r.positive);
-    outstanding.set(r.accountId, (outstanding.get(r.accountId) ?? 0n) + BigInt(r.net));
-  }
-
-  const remaining = captured - alreadyRefunded;
+  const outstanding = await outstandingByAccount(tx, pid);
+  const remaining = refundableFrom(outstanding);
   if (amount > remaining) throw new RefundCapExceededError(amount, remaining);
 
-  return postTransaction(
+  return postLedgerTransaction(
     db,
     {
       idempotencyKey,
@@ -188,4 +165,37 @@ async function refundOnTx(
     },
     tx,
   );
+}
+
+/**
+ * Net movement per account across the payment's capture and refund
+ * transactions. Read in a new statement, so after the payment-row locks it sees
+ * everything committed by earlier lock holders (and this transaction's own writes).
+ */
+async function outstandingByAccount(tx: Tx, pid: string): Promise<Map<string, bigint>> {
+  const rows = await tx
+    .select({ accountId: entries.accountId, net: sql<string>`sum(${entries.amount})::text` })
+    .from(entries)
+    .innerJoin(transactions, eq(entries.transactionId, transactions.id))
+    .where(and(eq(transactions.paymentId, pid), inArray(transactions.kind, ['capture', 'refund'])))
+    .groupBy(entries.accountId);
+  return new Map(rows.map((r) => [r.accountId, BigInt(r.net)]));
+}
+
+/**
+ * What can still be refunded: the sum of the positive net movements. Each
+ * capture or refund sums to zero, so this equals the sum of the negative ones,
+ * and `allocateRefund` can always place an amount up to it. Self-cancelling legs
+ * in a capture (+x and -x on one account) net to zero and add nothing, so the
+ * cap is the money the payment actually moved, minus what was refunded.
+ */
+export function refundableFrom(outstanding: ReadonlyMap<string, bigint>): bigint {
+  let total = 0n;
+  for (const v of outstanding.values()) if (v > 0n) total += v;
+  return total;
+}
+
+/** The amount still refundable on a payment, read on `tx` (no locks taken). */
+export async function refundableRemaining(tx: Tx, paymentId: string): Promise<bigint> {
+  return refundableFrom(await outstandingByAccount(tx, paymentId.toLowerCase()));
 }

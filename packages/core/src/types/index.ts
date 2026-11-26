@@ -42,7 +42,8 @@ export interface EntryInput {
 export interface PostTransactionInput {
   idempotencyKey: string;
   entries: EntryInput[];
-  kind: TransactionKind;
+  /** Refunds are not posted here: use `refund()`, which enforces the refund cap. */
+  kind: Exclude<TransactionKind, 'refund'>;
   paymentId?: string;
 }
 
