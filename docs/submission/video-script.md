@@ -3,8 +3,8 @@
 Voice-over only. No music, no third-party logos or trademarks on screen. Record in desktop Chrome at 1440x900, the
 browser the apps' Playwright tests run in. Everything shown runs on the **live apps** with **seed 7, 200 events**.
 The labels and numbers below are what the production build of the current `main` shows (checked on 2026-11-27 with
-Playwright at 1440x900). On that date the live apps still ran the older commit `83cd4bd`, whose headline is the net
-5,871.28 USDC, so push `main` and wait for both Vercel deploys before recording.
+Playwright at 1440x900), and the live apps show the same after the push of `f9c93c7` and the Vercel redeploy (checked
+on 2026-11-27: Tontine 11,434.22 USDC, Tip Jar status line `Storm finished: drift 0.00 USDC on Ossuary, 11,434.22 USDC on Vibe Pay`).
 
 Before recording:
 - Open both live apps once and click **Reset demo** (Tontine) and **Reset jar** (Tip Jar), so each starts from its seeded state.
@@ -47,8 +47,8 @@ Each claim maps to a property test in the README's "Correctness properties" tabl
 
 - The storm takes longer than expected: keep talking over shot 3. The result appears once the replay ends (12.1 s and
   12.6 s in two local recordings on 2026-11-22; 13.6 s from the click in one scripted run on 2026-11-27).
-- The numbers differ from 11,434.22: check that Seed is `7` and Events is `200`, and that the live app has been
-  redeployed (a headline of 5,871.28 means it still runs `83cd4bd`). The command-line run uses a different
+- The numbers differ from 11,434.22: check that Seed is `7` and Events is `200`, and that the live app is on the
+  current commit (a headline of 5,871.28 means an old deploy, `83cd4bd` or earlier). The command-line run uses a different
   generator setting and gives other numbers (README, "Try it in 60 seconds").
 - Shot 7's reply differs: cut to the tool's JSON output. Called directly over MCP on 2026-11-22, this two-line snippet
   gave `float-money` on line 1 (`* 0.05`) and `mutable-balance` on line 2 (the `UPDATE`).

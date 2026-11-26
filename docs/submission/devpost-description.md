@@ -50,8 +50,8 @@ Two different apps are built on the same skeleton, to show it is reusable:
 Both are static sites. Postgres runs in the browser tab (PGlite), so a judge can open the link and run the storm with
 nothing to install. With seed 7 and 200 events, both apps show **Ossuary drift 0.00 USDC** and **Vibe Pay drift
 11,434.22 USDC**: the gross figure, money lost (8,652.746803) plus money conjured (2,781.470452), with the signed net
-(5,871.276351) beside it; 4 members were paid twice. Checked on the local production builds on 2026-11-27. The live apps
-still run commit `83cd4bd`, which leads with the net 5,871.28 USDC, until `main` is pushed and Vercel redeploys.
+(5,871.276351) beside it; 4 members were paid twice. Checked on the live apps on 2026-11-27, after commit `f9c93c7` was pushed
+and Vercel redeployed both.
 
 ### Potential impact
 
@@ -102,7 +102,7 @@ Details and the command behind each number: [`docs/KIRO_USAGE.md`](../KIRO_USAGE
 **Free-plan limits, stated plainly.** The project was built on Kiro's free plan. Kiro API keys need a paid plan, so the
 `money-audit.yml` workflow, which would run `money-auditor` on every pull request, skips itself when there is no
 `KIRO_API_KEY` secret and has never run on GitHub. The agent was run locally instead. The main CI workflow (`ci.yml`) has
-passed on GitHub five times, most recently on commit `83cd4bd`.
+passed on GitHub six times, most recently on commit `f9c93c7`.
 
 ## Challenges we ran into
 

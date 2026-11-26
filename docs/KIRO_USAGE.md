@@ -173,7 +173,7 @@ The mutations are listed in each file's header. One per property was re-run on 2
 | Mutation checks for the later properties | Each `*.property.ts` header | `grep -n -A6 "Mutation checks" packages/core/tests/property/*.ts power/mcp/tests/property/*.ts` |
 | The Tontine's mutation log | `.kiro/specs/the-tontine/tasks.md` | `awk '/^## Mutation log/,0' .kiro/specs/the-tontine/tasks.md` |
 | A drifted fault row never reads zero (Tontine) | `apps/the-tontine/tests/component/faultTable.test.tsx` | `pnpm --filter the-tontine exec vitest --run tests/component/faultTable.test.tsx` (it failed 3 of 3 before the fix) |
-| CI passed on GitHub five times, most recently on `83cd4bd` | `.github/workflows/ci.yml` | `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) → `success` on `6b39848`, `c6c9260`, `515670c`, `17ae95b` and `83cd4bd` (run 44968212092, 6m23s); run 44946449820 on `1eec84c`, `cancelled` |
+| CI passed on GitHub six times, most recently on `f9c93c7` | `.github/workflows/ci.yml` | `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) → `success` on `6b39848`, `c6c9260`, `515670c`, `17ae95b`, `83cd4bd` and `f9c93c7` (latest: run 45898107302, 6m26s); run 44946449820 on `1eec84c`, `cancelled` |
 | `money-audit.yml` has never run | `.github/workflows/money-audit.yml` | `gh run list --repo mokshupadhyay/ossuary --workflow money-audit.yml` → `no runs found` |
 | All code written in the hackathon period | git history | `git log --reverse --format=%ad --date=iso \| head -1` → 2026-11-16 19:58 +0530 |
 
@@ -196,14 +196,14 @@ apps/
   the-tontine/     savings circle, static Vite + React, PGlite in the browser
   haunted-tip-jar/ streamer tips, static Vite + React, PGlite in the browser
 .github/workflows/
-  ci.yml           tests, type checks, builds; e2e in a separate job (passed 5 times, last on 83cd4bd)
+  ci.yml           tests, type checks, builds; e2e in a separate job (passed 6 times, last on f9c93c7)
   money-audit.yml  money-auditor on pull requests (never run)
 docs/              spec prompts, session instructions, polish follow-ups, MUTATION_EVIDENCE.md, this file
 ```
 
 ## Known limits
 
-- **CI has passed on GitHub five times, and not on the latest commits.** `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) shows six runs of `ci`, all pushes to `main`. Five completed with `success`, on `6b39848`, `c6c9260`, `515670c`, `17ae95b` and `83cd4bd`; both jobs passed each time: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". Run 44946449820 on `1eec84c` was `cancelled` after 32 s, because the next push replaced it (`concurrency: cancel-in-progress` in `ci.yml`). The five local commits after `83cd4bd` have not been pushed, so no run includes them. `money-audit.yml` has never run, since no pull request has been opened.
+- **CI has passed on GitHub six times, including on the head commit.** `gh run list --repo mokshupadhyay/ossuary --limit 8` (2026-11-27) shows seven runs of `ci`, all pushes to `main`. Six completed with `success`, on `6b39848`, `c6c9260`, `515670c`, `17ae95b`, `83cd4bd` and `f9c93c7`; both jobs passed each time: "Tests, type checks and builds" and "Playwright end-to-end (Chromium)". Run 44946449820 on `1eec84c` was `cancelled` after 32 s, because the next push replaced it (`concurrency: cancel-in-progress` in `ci.yml`). `money-audit.yml` has never run, since no pull request has been opened.
 - **The "install power from folder" route is unconfirmed.** Only the `.kiro/settings/mcp.json` route is tested. Kiro CLI 3.3.0 has no `powers validate`, so this session could not check the folder without installing it. `power/README.md` lists the manual steps (see [The Kiro power](#the-kiro-power)).
 - **The twin is less naive than expected.** See `packages/twin/PRODUCED.md`. Its drift comes from missing signature checks and payout idempotency, and from its refund handling, not from float maths or torn transactions.
 - **PGlite logs one harmless `ErrnoError` in the browser.** The Tontine design records it on every open of the IndexedDB database (`.kiro/specs/the-tontine/design.md`, Facts and Q11), and the two Tontine e2e specs that watch page errors (`demo.spec.ts`, `layout.spec.ts`) ignore exactly that error. In this session's headless Chromium, it did not appear on a first load or after a reload, in either app.
