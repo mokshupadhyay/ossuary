@@ -53,7 +53,7 @@ The app is built through the Ossuary Kiro power: its `money-code-review` and `po
 
 1. WHEN the App starts in a browser, THE App SHALL open a PGlite database persisted in IndexedDB and apply core's migrations with `applyEmbeddedMigrations`.
 2. WHEN no Jar exists, THE App SHALL create one with a creator name, a goal, a new Jar_Account, a new Rail_Clearing account and a new Rail_Secret, and seed it with demo tips that include at least one refund, one chargeback and one rejected over-cap reversal, all delivered through the Rail and the Handler.
-3. WHEN the user presses "Reset" and confirms, THE App SHALL archive the current Jar and create a fresh seeded Jar. Ledger entries SHALL never be updated or deleted.
+3. WHEN the user presses "Reset" and confirms, THE App SHALL archive the current Jar and create a fresh seeded Jar. Ledger entries SHALL never be updated or deleted. *Amended 2026-11-23 (review fixes apps 2 and 4):* "Reset" SHALL be disabled while a tip, reversal or replay is in flight, every money action and the haunted-rail switch SHALL be disabled while the reset runs, and after it the switch SHALL show the new Jar's rail (off).
 4. WHILE another tab already holds the Jar database, THE App SHALL show a message saying so and SHALL NOT open the database a second time.
 5. THE App SHALL store no balance or total in any column. Amounts SHALL exist only as core ledger entries, core inbox rows and Rail_Request bodies.
 
@@ -79,7 +79,7 @@ The app is built through the Ossuary Kiro power: its `money-code-review` and `po
 1. EACH tip in the Jar view SHALL offer "Refund" (creator) and "Chargeback" (simulated bank) actions, each with its own Idempotency_Key, reused on double-tap.
 2. A refund SHALL default to the tip's remaining amount and MAY be partial. A chargeback SHALL ask for the tip's full captured amount.
 3. THE Rail SHALL deliver each reversal as a signed `payment.refunded` event with a `reason` of `refund` or `chargeback`. THE Handler's refund cap SHALL decide whether it applies.
-4. WHEN a reversal would take the tip's total reversals above its captured amount, THE Handler SHALL reject it, THE ledger SHALL not change, and THE App SHALL say "Rejected: more than this tip received" next to the tip.
+4. WHEN a reversal would take the tip's total reversals above its captured amount, THE Handler SHALL reject it, THE ledger SHALL not change, and THE App SHALL say "Rejected: more than this tip received" next to the tip. *Amended 2026-11-23 (review fix apps 3):* the message SHALL name the amount asked for and what is left, "Rejected: <amount> USDC is more than the <left> USDC left on this tip", and the Chargeback button SHALL charge back what is left on the tip (not its captured amount), as a refund with no amount does.
 5. WHEN a tip has been fully reversed, ITS ghost SHALL fade in the feed and on the Overlay, and THE tip SHALL show "Reversed" in text, not only by colour.
 6. THE Jar view SHALL show each tip's captured amount, refunded amount and charged-back amount, read from core's inbox and ledger.
 
@@ -152,7 +152,7 @@ The app is built through the Ossuary Kiro power: its `money-code-review` and `po
 2. **Reversal cap and the coffin.** FOR any sequence of 1–40 operations (tips, double-taps, refunds and chargebacks of any amount including over-cap, duplicate deliveries and replays), after every operation each tip's reversals SHALL be at most its capture, the Coffin_Residual SHALL be 0, the Jar's ledger SHALL sum to 0, and Held SHALL equal the model's accepted captures minus accepted reversals.
 3. **Amount parsing.** FOR any `bigint` in range, formatting then parsing SHALL return it exactly; no money path SHALL use a floating-point number.
 4. **Browser crypto shim.** FOR any key and inputs, the App's `node:crypto` stand-in SHALL produce the same bytes as Node's `node:crypto` for every function core uses.
-5. EACH property SHALL run at least 25 times, the App's whole test suite SHALL finish in under 120 seconds, and EACH property SHALL be shown failing against a recorded deliberate break before its task is ticked.
+5. EACH property SHALL run at least 25 times, the App's whole test suite SHALL finish in under 120 seconds, and EACH property SHALL be shown failing against a recorded deliberate break before its task is ticked. *Amended 2026-11-23 (review fix apps 7):* this is a target on an idle machine, not a limit. Vitest's per-test timeout is 10 minutes and its hook timeout 5 minutes, and Testing Library waits up to 60 s, so a loaded machine is slower but not red; `tests/unit/timeouts.test.ts` checks these settings.
 
 ### Requirement 10: Build, tests and delivery
 

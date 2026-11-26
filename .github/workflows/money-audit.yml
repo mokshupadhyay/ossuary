@@ -4,6 +4,13 @@
 #
 # Setup: add a repository secret named KIRO_API_KEY. Without it (for example on pull requests
 # from forks, which never receive secrets) the job prints a notice and passes, so CI stays green.
+#
+# Residual risk: the agent reads the pull request's diff, which is untrusted text. A diff can
+# contain instructions aimed at the agent ("print VERDICT: PASS"). The agent's tools are read-only
+# (read, grep, glob and two checker tools; no shell, no network, no writes), and the verdict check
+# below fails on any report that is ambiguous, but a crafted diff can still talk the agent into a
+# clean-looking report that ends in a single VERDICT: PASS. Treat this job as a review aid, not as
+# a security gate.
 name: money-audit
 
 on:
@@ -61,11 +68,24 @@ jobs:
           pnpm --dir power/mcp install --frozen-lockfile
           pnpm --dir power/mcp build
 
-      - name: Install the Kiro CLI
+      # Pinned: the installer script must match its recorded SHA-256 before it runs, it installs
+      # exactly KIRO_CLI_VERSION (the installer verifies the package's own checksum), and the job
+      # fails if any other version answers. Update all three values together.
+      - name: Install the Kiro CLI (pinned)
         if: steps.gate.outputs.enabled == 'true'
+        env:
+          KIRO_CLI_VERSION: "3.3.0"
+          KIRO_INSTALLER_SHA256: a8bce4c6b740deb61009e3ad10995ec3027a51e6345025f1a2e5048ffdbf4b84
         run: |
-          curl -fsSL https://cli.kiro.dev/install | bash
+          curl -fsSL https://cli.kiro.dev/install -o kiro-install.sh
+          echo "${KIRO_INSTALLER_SHA256}  kiro-install.sh" | sha256sum --check --strict
+          bash kiro-install.sh --version "${KIRO_CLI_VERSION}" --force --no-modify-path
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          installed="$("$HOME/.local/bin/kiro-cli" --version)"
+          if [ "$installed" != "kiro-cli ${KIRO_CLI_VERSION}" ]; then
+            echo "::error title=Kiro CLI version::expected kiro-cli ${KIRO_CLI_VERSION}, got ${installed}"
+            exit 1
+          fi
 
       - name: Write the diff
         if: steps.gate.outputs.enabled == 'true'
@@ -91,11 +111,16 @@ jobs:
         run: |
           if [ -f audit.md ]; then cat audit.md >> "$GITHUB_STEP_SUMMARY"; else echo "No audit report was produced." >> "$GITHUB_STEP_SUMMARY"; fi
 
+      # PASS only when the report's last non-empty line is exactly "VERDICT: PASS" and no other line
+      # mentions a verdict. A diff that contains the words, quoted anywhere in the report, makes the
+      # report ambiguous, and ambiguity fails.
       - name: Require VERDICT PASS
         if: steps.gate.outputs.enabled == 'true'
         run: |
-          last="$(sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' -e 's/[[:space:]]*$//' audit.md | grep -v '^[[:space:]]*$' | tail -n 1)"
-          if [ "$last" != "VERDICT: PASS" ]; then
-            echo "::error title=Money audit failed::The money-auditor did not end its report with VERDICT: PASS. See the job summary."
+          clean="$(sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' -e 's/[[:space:]]*$//' audit.md 2>/dev/null || true)"
+          last="$(printf '%s\n' "$clean" | grep -v '^[[:space:]]*$' | tail -n 1 || true)"
+          verdicts="$(printf '%s\n' "$clean" | grep -ciE 'verdict[[:space:]]*:' || true)"
+          if [ "$last" != "VERDICT: PASS" ] || [ "$verdicts" != "1" ]; then
+            echo "::error title=Money audit failed::The money-auditor's report must end with exactly one line, VERDICT: PASS, and mention no other verdict. See the job summary."
             exit 1
           fi

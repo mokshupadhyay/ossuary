@@ -268,7 +268,7 @@ export const webhookEvents = pgTable('webhook_events', {
 ### `schema/paymentStates.ts`
 
 ```ts
-export const paymentStatus = pgEnum('payment_status', ['pending', 'captured', 'refunded']);
+export const paymentStatus = pgEnum('payment_status', ['pending', 'captured', 'partially_refunded', 'refunded']); // partially_refunded: migration 0008 (review fix core 9)
 
 export const paymentStates = pgTable('payment_states', {
   paymentId:       uuid('payment_id').primaryKey(),
@@ -422,7 +422,7 @@ Let `now = clock.now()`. Then:
    ```sql
    SELECT id, idempotency_key, topic, payload, attempts FROM outbox_messages
    WHERE status = 'pending' AND next_attempt_at <= $now AND (lease_until IS NULL OR lease_until <= $now)
-   ORDER BY next_attempt_at, id
+   ORDER BY next_attempt_at, id   -- amended (review fix core 5): next_attempt_at, seq, skipping rows with an earlier pending row for the same payment (migration 0009)
    LIMIT $batch
    FOR UPDATE SKIP LOCKED
    ```

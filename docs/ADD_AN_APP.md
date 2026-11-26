@@ -12,7 +12,7 @@ config and browser shims, not its features:
 
 ```
 mkdir -p apps/my-app/src apps/my-app/tests
-cp apps/haunted-tip-jar/{package.json,tsconfig.json,vite.config.ts,vitest.config.ts,vercel.json,index.html} apps/my-app/
+cp apps/haunted-tip-jar/{package.json,tsconfig.json,vite.config.ts,vitest.config.ts,vercel.json,index.html,preloadScript.ts} apps/my-app/
 cp -R apps/haunted-tip-jar/src/shims apps/my-app/src/
 cp apps/haunted-tip-jar/src/polyfills.ts apps/my-app/src/
 ```
@@ -24,7 +24,7 @@ Then adapt:
 | `package.json` | `"name": "my-app"`; give `preview` a free port (the Tontine uses 4173, the Tip Jar 4174). |
 | `vercel.json` | `"buildCommand": "pnpm --filter my-app build"`. Keep the install command and the `headers` cache rules. |
 | `index.html` | Title and description. Keep `<script type="module" src="/src/main.tsx">`. |
-| `vite.config.ts` | Rename the preload plugin's `name` (`'my-app:preload-database'`). The `node:crypto`/`node:fs` aliases stay: they swap core's Node built-ins for the browser shims. |
+| `vite.config.ts` | Rename the preload plugin's `name` (`'my-app:preload-database'`), set `DB_LOCK` to the Web Lock your app holds while its database is open (or keep the Tip Jar's if you copy its `src/boot.ts`), and change `skipHash` to the routes that open no database. The `node:crypto`/`node:fs` aliases stay: they swap core's Node built-ins for the browser shims. |
 | `vitest.config.ts` | Remove `setupFiles` unless you copy `tests/setup.ts` too. |
 
 Run `pnpm install` once so the workspace links `@ossuary/core`.
@@ -99,11 +99,13 @@ export async function duel(seed = 7, size = 200) {
   const storm = generateStorm({ seed, size, ensureEveryFault: true });
   const ossuary = await summon({ storm, factory: ossuaryFactory(), target: 'ossuary' });
   const twin = await summon({ storm, factory: twinFactory(), target: 'twin' });
-  return { ossuary: BigInt(ossuary.drift.total), twin: BigInt(twin.drift.total), report: ossuary };
+  // drift.gross is lost + conjured: the headline. drift.total is the signed net, which a double payout cancels out of.
+  return { ossuary: BigInt(ossuary.drift.gross), twin: BigInt(twin.drift.gross), report: ossuary };
 }
 ```
 
-Seed 7 with 200 events gives `0n` for Ossuary and `5871276351n` (5,871.276351 USDC) for the twin. To render the
+Seed 7 with 200 events gives `0n` for Ossuary and `11434217255n` (11,434.217255 USDC: 8,652.746803 lost plus 2,781.470452
+conjured; the signed net is 5,871.276351) for the twin. To render the
 report, copy `DriftMeter` and `FaultTable` from `apps/haunted-tip-jar/src/ui/PoltergeistPanel.tsx`.
 
 ## 5. A page and a test (1 minute)
@@ -158,6 +160,8 @@ removed from `node_modules/.modules.yaml`. This happened to the check below.
 
 ## Checked by following it
 
+Two later changes (2026-11-23) were not checked by following the guide again: copying `preloadScript.ts` and setting `DB_LOCK` in step 1, and `drift.gross` in step 4.
+
 On 2026-11-22 the steps above were followed literally in `apps/_guide-check`: the shell commands from step 1, the edits
 in its table, the four code blocks copied unchanged into `src/db.ts`, `src/ledger.ts`, `src/storm.ts` and
 `tests/smoke.test.ts`, and an 11-line `src/main.tsx` that opens `idb://my-app` and posts the first payment.
@@ -166,7 +170,7 @@ in its table, the four code blocks copied unchanged into `src/db.ts`, `src/ledge
 |---|---|
 | `pnpm install` | linked `@ossuary/core` and `@ossuary/twin` into the new app |
 | `pnpm --filter _guide-check typecheck` | no errors |
-| `pnpm --filter _guide-check test` | 1 test passed in 2.9 s: one capture posted (balance `12500000n`), Ossuary drift `0n`, Vibe Pay drift `5871276351n` |
+| `pnpm --filter _guide-check test` | 1 test passed in 2.9 s: one capture posted (balance `12500000n`), Ossuary drift `0n`, Vibe Pay drift `5871276351n` (the snippet then returned `drift.total`, the net; it now returns `drift.gross`, and the guide was not re-run after that change) |
 | `pnpm --filter _guide-check build` | built; `dist/index.html` has the PGlite preload script |
 | `node docs/perf/check-vercel-json.mjs` (a copy that includes `_` folders) | `_guide-check/vercel.json: valid against the Vercel schema, cache rules as intended` |
 | Built page in Chromium (`vite preview`) | showed `Cash: 12500000 minor units`, no page errors |

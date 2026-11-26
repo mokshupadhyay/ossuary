@@ -44,7 +44,7 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 3. WHEN a Tool succeeds, THE MCP_Server SHALL return the result as JSON text in the first content item and the same object as `structuredContent`.
 4. WHEN a Tool fails, THE MCP_Server SHALL return a Tool_Error with `isError: true`, and SHALL NOT crash or write anything but protocol messages to stdout.
 5. THE MCP_Server SHALL reject any Tool input that does not match the Tool's schema, including unknown properties, with Tool_Error code `invalid_input`.
-6. THE MCP_Server SHALL NOT run a shell, SHALL NOT run any program other than the Poltergeist_CLI (Requirement 3), and SHALL NOT read any file outside the Workspace_Root.
+6. THE MCP_Server SHALL NOT run a shell, SHALL NOT run any program other than the Poltergeist_CLI (Requirement 3), and SHALL NOT read any file outside the Workspace_Root. *Amended 2026-11-23 (review fix power 9):* because the Poltergeist_CLI is workspace code the server executes, `ossuary_run_poltergeist` SHALL be annotated `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false` and `openWorldHint: true`; the other two Tools stay read-only.
 7. THE MCP_Server SHALL NOT use the network.
 
 ### Requirement 2: `ossuary_check_money_code`
@@ -53,10 +53,10 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 
 #### Acceptance Criteria
 
-1. THE Tool SHALL accept exactly one of `path` (a file path) or `code` (a Snippet). With `code` it SHALL accept an optional `filename` used only for display. Supplying both, or neither, SHALL return Tool_Error `invalid_input`.
+1. THE Tool SHALL accept exactly one of `path` (a file path) or `code` (a Snippet). With `code` it SHALL accept an optional `filename` used only for display. Supplying both, or neither, SHALL return Tool_Error `invalid_input`. *Amended 2026-11-23 (review fix power 11):* a `filename` whose extension is not one of those in criterion 3 SHALL return Tool_Error `unsupported_file_type`, as a path would.
 2. WHEN `path` is given, THE Tool SHALL resolve it against the Workspace_Root, follow symbolic links, and read the file only if its real path is inside the real Workspace_Root. Otherwise it SHALL return Tool_Error `path_outside_workspace` without reading the file.
 3. WHEN `path` is absolute, contains a NUL byte, names a directory, does not exist, has an extension other than `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` or `.sql`, or is larger than 256 KiB, THE Tool SHALL return a Tool_Error (`invalid_input`, `not_a_file`, `not_found`, `unsupported_file_type` or `too_large`).
-4. WHEN `code` is longer than 262,144 characters, THE Tool SHALL return Tool_Error `too_large`.
+4. WHEN `code` is longer than 262,144 characters, THE Tool SHALL return Tool_Error `too_large`. *Amended 2026-11-23 (review fix power 1):* THE Checker SHALL run in time linear in the input; a 262,144-character input, including one of only capital letters, SHALL be checked in under 1 second. Identifiers longer than 128 characters SHALL NOT count as money.
 5. THE Checker SHALL report each Violation with its Rule_Id, 1-based line number, the trimmed source line as excerpt (at most 200 characters), a message and a fix taken from the Rule_Catalog.
 6. THE Checker SHALL detect at least these patterns:
    - `float-money`: a money-named value typed as `number`, parsed with `parseFloat`, formatted with `toFixed`, rounded with `Math.round|floor|ceil`, or written as a decimal literal; or a money column declared `real`, `float`, `double precision` or `decimal(...)` with a scale.
@@ -65,6 +65,7 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
    - `unverified-webhook`: a webhook handler that reads the body and never verifies a signature, or compares a signature with `===`/`!==` instead of a constant-time compare.
    - `write-outside-transaction`: two or more database writes in a file that never opens a transaction.
    - `refund-over-capture`: a refund write with no comparison against the captured or remaining amount.
+   *Amended 2026-11-23 (review fixes power 2, 3, 4 and 10):* evidence that clears a rule (an idempotency key, a cap comparison, a verifier call, an open transaction) SHALL count only in code (not strings or comments) and only in the same top-level statement as the finding, except that a verifier called outside every handler covers the file's handlers. `mutable-balance` SHALL check every column of a `SET` list and also flag `obj.x = obj.x ± y`, Prisma `{ x: { increment } }` and knex `.increment('x', …)` on money; `unverified-webhook` SHALL also flag a signature compared through an index or call (`headers['x-signature'] == e`, `computeHmac(b) === h`, `mac.toString('hex') === p`) and SHALL treat as a handler a POST/PUT/PATCH route that reads the body and has a rail-like path or changes payment state; `float-money` SHALL also flag money multiplied or divided by a plain number literal. Generic money verbs (`refund`, `payout`, `transfer`, `charge`) SHALL count as moving money only with money named on the line, and identifiers ending in a measurement or count word (`width`, `pages`, `bps`, …) SHALL NOT count as money.
 7. THE Checker SHALL ignore text inside `//` and `/* */` comments, and SHALL keep line numbers of the original source.
 8. THE Checker SHALL be deterministic: the same input gives the same Violations, sorted by line and then by Rule_Id, with at most one Violation per (line, Rule_Id).
 9. THE Tool SHALL return `{ source, clean, violations, summary }`, where `clean` is true exactly when there are no Violations and `summary` counts Violations per Rule_Id.
@@ -77,11 +78,11 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 #### Acceptance Criteria
 
 1. THE Tool SHALL accept `seed` (integer 0 to 4,294,967,295, default 7), `events` (integer 1 to 2,000, default 300) and `target` (`ossuary` or `twin`, default `ossuary`), and nothing else.
-2. THE Tool SHALL run the Poltergeist_CLI found at `packages/core/src/poltergeist/cli.ts` under the Workspace_Root, with `node` and the `tsx` loader from `packages/core`, using a fixed argument list built only from the validated integers and the target. It SHALL NOT use a shell.
-3. THE Tool SHALL stop the run after 120 seconds and return Tool_Error `timeout`.
+2. THE Tool SHALL run the Poltergeist_CLI found at `packages/core/src/poltergeist/cli.ts` under the Workspace_Root (*amended 2026-11-23, review fix power 7:* under the Ossuary repository, which is found separately, see open question 3), with `node` and the `tsx` loader from `packages/core`, using a fixed argument list built only from the validated integers and the target. It SHALL NOT use a shell.
+3. THE Tool SHALL stop the run after 120 seconds and return Tool_Error `timeout`. *Amended 2026-11-23 (review fix power 5):* the run SHALL be started in its own process group and the whole group SHALL be killed, so no process it started outlives the timeout.
 4. WHEN the Poltergeist_CLI or `tsx` is missing, THE Tool SHALL return Tool_Error `poltergeist_unavailable` naming what is missing.
 5. WHEN the Poltergeist_CLI exits non-zero or prints something that is not a Drift_Report, THE Tool SHALL return Tool_Error `poltergeist_failed` with the exit code and at most 2,000 characters of stderr.
-6. WHEN the run succeeds, THE Tool SHALL return `{ summary, report }`, where `report` is the Drift_Report unchanged and `summary` holds the target, seed, events, total drift as a decimal string of minor units, the asset, `drifted` (true when total drift is not `"0"` or any fault drifted), and the ids of faults that drifted.
+6. WHEN the run succeeds, THE Tool SHALL return `{ summary, report }`, where `report` is the Drift_Report unchanged and `summary` holds the target, seed, events, total drift as a decimal string of minor units, the asset, `drifted` (true when total drift is not `"0"` or any fault drifted), and the ids of faults that drifted. *Amended 2026-11-23 (review fix power 6):* the summary SHALL also hold `driftGross` (lost + conjured), `lost`, `conjured` and the accounts that drifted, and `drifted` SHALL be true when any account's drift, either total, or any fault is not zero. Report versions 1 and 2 SHALL be accepted.
 7. THE Tool SHALL keep amounts as strings of integer minor units, as the Drift_Report gives them.
 
 ### Requirement 4: `ossuary_explain_rule`
@@ -113,9 +114,9 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 
 #### Acceptance Criteria
 
-1. `power/plugin.json` SHALL be valid JSON, SHALL point its MCP server at `./mcp/dist/server.js`, and every path it lists SHALL exist after the build.
+1. `power/plugin.json` SHALL be valid JSON, SHALL point its MCP server at `./mcp/dist/server.js`, and every path it lists SHALL exist after the build. *Amended 2026-11-23 (review fix power 8):* every path SHALL be inside `power/` (the four money steering files are copied to `power/steering/` and kept byte-identical to `.kiro/steering/`), and the server command SHALL start the bundle when run from the repository root or from `power/`.
 2. `power/README.md` SHALL document building the server, installing the power in the Kiro IDE and in the Kiro CLI, the three Tools with an example call each, the Workspace_Root rule, the hook, the Money_Auditor and the Audit_Workflow.
-3. A smoke test SHALL build the MCP_Server, spawn `node power/mcp/dist/server.js` over stdio with an MCP client, list the Tools and call each one with valid input and with invalid input.
+3. A smoke test SHALL build the MCP_Server (*amended 2026-11-23, review fix power 12:* into a temp directory, never over the committed bundle; CI SHALL rebuild `power/mcp/dist` and fail on `git diff --exit-code`), spawn it with an MCP client, list the Tools and call each one with valid input and with invalid input.
 4. THE built `dist/server.js` SHALL be reproducible: building twice from the same source gives the same bytes.
 
 ### Requirement 7: Hook, custom agent and CI
@@ -129,7 +130,7 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 3. THE Money_Auditor's prompt SHALL tell it to run `ossuary_check_money_code` on each changed source file in the diff, never modify files, and end with exactly one line `VERDICT: PASS` or `VERDICT: FAIL`.
 4. THE Audit_Workflow SHALL be valid GitHub Actions YAML, run on pull requests that touch `packages/`, `apps/`, `power/` or `.kiro/`, and use read-only repository permissions.
 5. WHEN the `KIRO_API_KEY` secret is absent or empty, THE Audit_Workflow SHALL print a notice that says the audit was skipped and why, and SHALL finish successfully without installing Kiro.
-6. WHEN the secret is present, THE Audit_Workflow SHALL build the MCP_Server, install the Kiro CLI, write the diff, run the Money_Auditor headless, publish the report to the job summary, and fail the job unless the report's last non-empty line is `VERDICT: PASS`.
+6. WHEN the secret is present, THE Audit_Workflow SHALL build the MCP_Server, install the Kiro CLI, write the diff, run the Money_Auditor headless, publish the report to the job summary, and fail the job unless the report's last non-empty line is `VERDICT: PASS`. *Amended 2026-11-23 (review fix power 12):* the Kiro CLI install SHALL be pinned (installer SHA-256 and version checked), and the job SHALL also fail when any other line of the report mentions a verdict.
 7. THE Audit_Workflow SHALL pass untrusted values (branch names) to scripts through environment variables, never by expanding `${{ }}` inside `run:`.
 
 ### Requirement 8: Tests
@@ -146,7 +147,7 @@ Files this spec may create or change: anything under `power/`, `.kiro/hooks/`, `
 
 1. **Workspace membership.** `pnpm-workspace.yaml` lists only `packages/*` and `apps/*`, and this spec may not edit it. Decision: `power/mcp` is its own small pnpm workspace (its own `pnpm-workspace.yaml` and lockfile). This also keeps it off the shared root lockfile that other sessions are editing. Moving it into the root workspace later is a two-line change.
 2. **Committing `dist/`.** The root `.gitignore` ignores `dist/`, which means a fresh clone has no `server.js` and the power fails until someone builds it. Decision: `power/mcp/.gitignore` re-includes `dist/` so the bundle can be committed, and the smoke test checks the bundle is reproducible. Whether to commit it is left to the maintainer; the README documents the build either way.
-3. **Workspace root when installed elsewhere.** It is not documented what working directory Kiro gives a plugin's MCP server. Decision: `OSSUARY_WORKSPACE` if set, else the nearest ancestor of the working directory that contains `.kiro/steering/money.md` or `packages/core/src/poltergeist/cli.ts`, else the working directory (design D3).
+3. **Workspace root when installed elsewhere.** It is not documented what working directory Kiro gives a plugin's MCP server. Decision: `OSSUARY_WORKSPACE` if set, else the nearest ancestor of the working directory that contains `.kiro/steering/money.md` or `packages/core/src/poltergeist/cli.ts`, else the working directory (design D3). *Amended 2026-11-23 (review fix power 7):* the server file's location is no longer a fallback for the Workspace_Root, so a server started in another project checks that project. The poltergeist alone looks for the Ossuary repository: `OSSUARY_WORKSPACE` if set, else from the working directory, else from the server file.
 4. **Heuristic checker.** A full type-aware analysis would need the TypeScript compiler API; the repo uses TypeScript 7, whose JS API is not stable. Decision: a comment-aware, line-based checker with documented false positives and negatives.
 5. **Root README.** The prompt asks for "a README section"; the root `README.md` is outside this session's allowed files. Decision: the section lives in `power/README.md`; linking it from the root README's "How Kiro was used" is left to the owner.
 6. **Event cap.** The Poltergeist_CLI accepts up to 20,000 events. The Tool caps at 2,000 so a call finishes well inside the 120-second limit.

@@ -48,7 +48,7 @@ The vibe-coded comparison is the twin, **Vibe Pay** (`packages/twin`). A coding 
 | Source lines (`.ts`, excluding generated) | 3,860 | 185 |
 | Test lines | 7,381 | 0 (the twin is tested from `packages/core`) |
 | Poltergeist, seed 7, 2,000 events, 728 ghosts | 728 blocked, 0 drifted | 202 blocked, 526 drifted |
-| Drift (USDC) | 0 | 55,504.318662 net. 88,043.008732 lost, 32,538.69007 conjured. 5 members paid twice. |
+| Drift (USDC) | 0 | 120,581.698802 gross: 88,043.008732 lost plus 32,538.69007 conjured (net 55,504.318662). 5 members paid twice. |
 
 The drift row comes from `pnpm --silent poltergeist --seed 7 --events 2000 --target ossuary --json` and the same command with `--target twin`.
 
@@ -96,16 +96,16 @@ The repository holds no record of how often these hooks fired, so this write-up 
 - `ossuary_run_poltergeist`: runs the poltergeist CLI from a fixed argument template.
 - `ossuary_explain_rule`: returns the steering text for a rule.
 
-`pnpm --dir power/mcp test` gives 227 tests in 11 files, including a smoke test that starts the server over stdio. Both app sessions called the server: the tip-jar session ran `ossuary_check_money_code` on 15 app files and `ossuary_run_poltergeist` on seed 7 (`.kiro/specs/haunted-tip-jar/tasks.md`, task 8).
+`pnpm --dir power/mcp test` gives 285 tests in 13 files (227 in 11 before the 2026-11-23 review fixes), including a smoke test that starts the server over stdio. Both app sessions called the server: the tip-jar session ran `ossuary_check_money_code` on 15 app files and `ossuary_run_poltergeist` on seed 7 (`.kiro/specs/haunted-tip-jar/tasks.md`, task 8).
 
 ## The Kiro power
 
 `power/plugin.json` declares:
-- the steering (`../.kiro/steering`);
+- the steering (`./steering`: copies of the four money files from `.kiro/steering`, kept identical by a test);
 - 3 skills: `add-a-money-flow`, `money-code-review` and `poltergeist-test`, 150 lines in total (`wc -l power/skills/*/SKILL.md`);
 - the MCP server above.
 
-`power/README.md` documents two install routes, both through `.kiro/settings/mcp.json`. For the CLI: `kiro-cli mcp add --name ossuary --scope workspace …`. For the IDE: the same JSON file. The **"install power from a local folder" route is unconfirmed**. Kiro CLI 3.3.0 cannot check a power without installing it: `kiro-cli powers --help` lists only `install` and `uninstall`, and `kiro-cli powers validate` answers `unrecognized subcommand`. `powers install` was not run, because it changes the user's Kiro setup. Two checks ran without installing anything. Every path in `plugin.json` exists. The manifest's command, run from `power/`, answers an MCP `initialize` as `ossuary` 0.1.0 and lists the three tools. The README gives the manual steps to try the install, with what you should see.
+`power/README.md` documents two install routes, both through `.kiro/settings/mcp.json`. For the CLI: `kiro-cli mcp add --name ossuary --scope workspace …`. For the IDE: the same JSON file. The **"install power from a local folder" route is unconfirmed**. Kiro CLI 3.3.0 cannot check a power without installing it: `kiro-cli powers --help` lists only `install` and `uninstall`, and `kiro-cli powers validate` answers `unrecognized subcommand`. `powers install` was not run, because it changes the user's Kiro setup. Two checks ran without installing anything (re-run 2026-11-23). Every path in `plugin.json` is inside `power/` and exists. The manifest's command, run from the repository root and from `power/`, answers an MCP `initialize` as `ossuary` 0.1.0 and lists the three tools. The README gives the manual steps to try the install, with what you should see.
 
 ## Property-based testing
 
@@ -161,10 +161,10 @@ The mutations are listed in each file's header. One per property was re-run on 2
 
 | Claim | File | Command to reproduce |
 |---|---|---|
-| Core: 348 tests pass | `packages/core/tests` | `pnpm --filter core test` (52 files, 348 tests, 74.2 s on this machine on 2026-11-22; 44.7 s in an earlier run) |
-| The Tontine: 99 tests and 8 e2e pass (1280 px and 390 px) | `apps/the-tontine` | `pnpm --filter the-tontine test` (18 files, 99 tests), then `pnpm --filter the-tontine build && pnpm --filter the-tontine e2e` |
-| Haunted Tip Jar: 79 tests and 3 e2e pass | `apps/haunted-tip-jar` | `pnpm --filter haunted-tip-jar test` (17 files, 79 tests), then `pnpm --filter haunted-tip-jar e2e` |
-| Power: 227 tests pass | `power/mcp/tests` | `pnpm --dir power/mcp install --frozen-lockfile && pnpm --dir power/mcp test` (11 files, 227 tests) |
+| Core: 367 tests pass on PGlite, 6 more need a real Postgres | `packages/core/tests` | `pnpm --filter core test` (57 files, 373 tests, 6 skipped without `DATABASE_URL`; 64 s on this machine on 2026-11-23, 185 s with 3 busy loops per core) |
+| The Tontine: 125 tests and 10 e2e pass (1280 px and 390 px) | `apps/the-tontine` | `pnpm --filter the-tontine test` (24 files, 125 tests), then `pnpm --filter the-tontine build && pnpm --filter the-tontine e2e` |
+| Haunted Tip Jar: 111 tests and 4 e2e pass | `apps/haunted-tip-jar` | `pnpm --filter haunted-tip-jar test` (25 files, 111 tests), then `pnpm --filter haunted-tip-jar e2e` |
+| Power: 285 tests pass | `power/mcp/tests` | `pnpm --dir power/mcp install --frozen-lockfile && pnpm --dir power/mcp test` (13 files, 285 tests) |
 | Ossuary does not drift; the twin does | `packages/core/src/poltergeist` | `pnpm --silent poltergeist --seed 7 --events 2000 --target ossuary --json` (and `--target twin`) |
 | The twin is unedited agent output | `packages/twin/PRODUCED.md` | `shasum -a 256 packages/twin/src/index.ts` → `92ed1251…8af0f`; `git log --oneline -- packages/twin/src/index.ts` → 1 commit |
 | The first spec was written and run in the IDE | `.kiro/specs/ledger-core/tasks.meta.json` | `git log --format=%s \| grep "in Kiro"` |

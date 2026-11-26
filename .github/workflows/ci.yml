@@ -69,6 +69,12 @@ jobs:
           pnpm --dir power/mcp typecheck
           pnpm --dir power/mcp build
 
+      # power/mcp/dist is committed so the power works from a clone. The tests build into a temp
+      # directory and never touch it, so this is the check that the committed bundle is the one
+      # the sources produce.
+      - name: Committed power bundle matches a fresh build
+        run: git diff --exit-code -- power/mcp/dist
+
   e2e:
     name: Playwright end-to-end (Chromium)
     runs-on: ubuntu-latest

@@ -163,7 +163,7 @@ Conventions for every task:
     - Tests for valid histories:
       - a refund before its capture is parked, then applied when the capture arrives;
       - several parked refunds apply in arrival order;
-      - a partial refund leaves the state `refunded` and the balances correct.
+      - a partial refund leaves the state `refunded` and the balances correct. *Amended 2026-11-23 (review fix core 9):* the state is now `partially_refunded`, and `refunded` once nothing is left.
     - _Requirements: 5.5, 5.6, 5.7, 5.8, 5.9, 6.1, 8.1, 8.4_
 
   - [x] 5.4 Prove rollback, lock order and secrecy in the handler
@@ -180,7 +180,7 @@ Conventions for every task:
     - _Requirements: 9.5, 9.8_
 
   - [x] 6.2 Implement `runOutboxOnce` in `src/outbox/worker.ts` and write `tests/unit/worker.test.ts`
-    - **Claim**, in a short transaction: select due, unleased `pending` rows `ORDER BY next_attempt_at, id LIMIT $batch FOR UPDATE SKIP LOCKED`. For each row:
+    - **Claim**, in a short transaction: select due, unleased `pending` rows `ORDER BY next_attempt_at, id LIMIT $batch FOR UPDATE SKIP LOCKED`. *Amended 2026-11-23 (review fix core 5):* ordered by `next_attempt_at, seq`, and a row is skipped while an earlier `pending` row for the same payment exists. For each row:
       - if `attempts >= maxAttempts`, set it `dead` without sending;
       - otherwise increment `attempts` in the claim transaction (D2), and set `lease_until` and a new `claim_token`.
 
