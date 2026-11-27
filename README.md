@@ -2,7 +2,7 @@
 
 > Poltergeist-proof money. A Kiro skeleton for payment code that survives duplicate webhooks, double-taps, retries and crashes.
 
-**Hackathon:** Kiroween 2026 · **Category:** Skeleton Crew · **Demo video:** _todo_ · **Live apps:** [The Tontine](https://ossuary-the-tontine.vercel.app) · [Haunted Tip Jar](https://ossuary-haunted-tip-jar.vercel.app)
+**Hackathon:** Kiroween 2026 · **Category:** Skeleton Crew · **Demo video:** [YouTube](https://youtu.be/ycrSBX2NuRA) · **Live apps:** [The Tontine](https://ossuary-the-tontine.vercel.app) · [Haunted Tip Jar](https://ossuary-haunted-tip-jar.vercel.app)
 
 ![The Tontine: Summon the Poltergeist with seed 7 and 200 events. Ghosts cross two lanes; Ossuary buries all 73, Vibe Pay lets 50 through and its drift gauge climbs to 11,434.22 USDC while Ossuary's stays at 0.00 USDC.](docs/img/storm-tontine.gif)
 
